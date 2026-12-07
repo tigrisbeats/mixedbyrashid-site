@@ -64,7 +64,10 @@ async function readBody(request){
 
 async function listRequests(sql,subject,owner){
  const rows=owner?await sql`select id,member_id,status,starts_at,ends_at,minutes,calendar_verified_at
-   from member_studio_requests where status in ('requested','confirmed') order by starts_at asc limit 100`
+   from member_studio_requests where status in ('requested','confirmed')
+    or (status='completed' and completed_at>=now()-interval '90 days')
+    order by case when status='completed' then 1 else 0 end,
+     case when status='completed' then -extract(epoch from starts_at) else extract(epoch from starts_at) end LIMIT 160`
  :await sql`select id,status,starts_at,ends_at,minutes,calendar_verified_at from member_studio_requests
    where member_id=${subject} order by starts_at desc limit 50`;
  return rows.map(r=>listed(r,owner));

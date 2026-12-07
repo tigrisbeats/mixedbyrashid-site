@@ -1,3 +1,4 @@
+import {refreshStudioSongs,studioSongRegistration} from './songs.mjs';
 const $=s=>document.getElementById(s);
 const owner=new URLSearchParams(location.search).get('view')==='owner';
 const local=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -52,11 +53,12 @@ function render(requests){
     const confirm=button('Mark completed',()=>act({action:'complete',requestId:r.id,attestSessionOccurred:check.checked},'Session completed.'));
     confirm.disabled=true;check.addEventListener('change',()=>confirm.disabled=!check.checked);card.append(label,confirm);
    }
+   if(r.status==='completed'){const form=studioSongRegistration(r.id);if(form)card.append(form);}
   }
   root.append(card);
  }
 }
-async function refresh(){const result=await api();render(result.requests);$('member-form').hidden=owner;}
+async function refresh(){const result=await api();try{await refreshStudioSongs()}catch{}render(result.requests);$('member-form').hidden=owner;}
 async function act(body,message){
  if(busy)return;
  busy=true;show('Checking Studio requests…');

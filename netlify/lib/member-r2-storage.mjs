@@ -44,7 +44,7 @@ function fileInfo(mode,namespace,record){
 }
 
 export function createMemberR2Storage(cfg,{client,sign=getSignedUrl,namespace='source'}={}){
- if(!['source','delivery'].includes(namespace))throw unavailable();
+ if(!['source','delivery','studio-delivery'].includes(namespace))throw unavailable();
  const {mode,account,bucket,accessKeyId,secretAccessKey}=cfg;
  const s3=client||new S3Client({
   endpoint:'https://'+account+'.r2.cloudflarestorage.com',region:'auto',forcePathStyle:true,

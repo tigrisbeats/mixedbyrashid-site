@@ -1,9 +1,9 @@
 import {portalUser,verifyPortalMutation} from '../lib/auth.mjs';
-import {getDb} from '../lib/db.mjs';
+import {masteringDb} from '../lib/mastering-db.mjs';
 import {masteringRuntimeConfig} from '../lib/mastering-config.mjs';
 import {masteringStripe,createMasteringBillingSession} from '../lib/mastering-billing.mjs';
 const json=(status,body)=>Response.json(body,{status,headers:{'cache-control':'no-store'}});
-export function createMasteringMembershipHandler({config=masteringRuntimeConfig,user=portalUser,verifyOrigin=verifyPortalMutation,db=getDb,stripe=masteringStripe,manage=createMasteringBillingSession}={}){
+export function createMasteringMembershipHandler({config=masteringRuntimeConfig,user=portalUser,verifyOrigin=verifyPortalMutation,db=masteringDb,stripe=masteringStripe,manage=createMasteringBillingSession}={}){
   return async(request)=>{
     if(request.method!=='POST')return json(405,{error:'Method not allowed.'});
     try{
@@ -15,7 +15,7 @@ export function createMasteringMembershipHandler({config=masteringRuntimeConfig,
       if(!['checkout','portal','buy_credit'].includes(action))return json(400,{error:'Unsupported billing action.'});
       const available=action==='portal'?settings.portal_available:action==='checkout'?settings.checkout_available:settings.credit_checkout_available;
       if(!available)return json(503,{error:'Quick Master billing is not available right now.'});
-      const {status,error,url}=await manage({db:db(),stripe:stripe(settings.secretKey),settings,identity,action,origin:new URL(request.url).origin});
+      const {status,error,url}=await manage({db:db(settings.mode),stripe:stripe(settings.secretKey),settings,identity,action,origin:new URL(request.url).origin});
       return json(status||200,error?{error}:{url});
     }catch(e){
       if([401,403].includes(e.statusCode))return json(e.statusCode,{error:e.statusCode===401?'Sign in to use Quick Master.':'Request origin is not allowed.'});

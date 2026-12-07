@@ -28,6 +28,7 @@ export async function accessState(q, mode, userId, config) {
     can_manage:r.has_customer && config.portal_available,
     checkout_available:config.checkout_available,
     credit_checkout_available:config.credit_checkout_available,
+    tax_included:Boolean(config.tax_enabled),
   };
 }
 export async function consumeExport(db, mode, userId, requestId, config) {

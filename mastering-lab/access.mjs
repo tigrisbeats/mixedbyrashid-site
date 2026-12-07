@@ -7,6 +7,7 @@ const join=document.getElementById('join');
 const manage=document.getElementById('manage');
 const retry=document.getElementById('retry-access');
 const exportNote=document.getElementById('export-note');
+const taxNote=document.getElementById('tax-note');
 let state={kind:'loading'}, onChange=()=>{}, billingBusy=false, refreshing=false, checkoutOpened=false;
 const report=(s,options={})=>{
  state=s;
@@ -22,6 +23,7 @@ const report=(s,options={})=>{
  exportNote.textContent=s.kind==='ready'?member?'Exports are included with your membership.':n>0?
  `You have ${n} free export${n===1?'':'s'} left. Previewing doesn’t use one.`:paid>0?`You have ${paid} paid export${paid===1?'':'s'} available.`:'No exports left. See the paid options below.':
  s.kind==='anon'?'Sign in below for 3 free exports. Previewing doesn’t use one.':'Previewing doesn’t use an export.';
+ if(taxNote)taxNote.hidden=!(s.kind==='ready'&&a.tax_included);
  signIn.hidden=s.kind!=='anon';
  join.hidden=!(s.kind==='ready'&&!member&&a.checkout_available);
  manage.hidden=!(s.kind==='ready'&&a.can_manage);

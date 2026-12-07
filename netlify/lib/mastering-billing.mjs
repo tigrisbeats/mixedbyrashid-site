@@ -16,6 +16,10 @@ export const masteringStripe=(key)=>new Stripe(key,{timeout:8000,maxNetworkRetri
 
 export function validPrice(price,settings,type,{checkActive=false}={}) {
   if (!modeMatches(price,settings.mode)||price?.currency!=='usd'||(checkActive&&!price.active))return false;
+  if(checkActive&&settings.tax_enabled){
+    const expected=type===memberType?settings.memberTaxCode:settings.creditTaxCode;
+    if(price.tax_behavior!=='inclusive'||!expected||id(price.product?.tax_code)!==expected)return false;
+  }
   if(type===memberType) return price.id===settings.memberPrice&&price.unit_amount===2000&&price.type==='recurring'
     &&price.recurring?.interval==='month'&&price.recurring.interval_count===1
     &&price.billing_scheme==='per_unit'&&price.recurring.usage_type==='licensed';
@@ -80,7 +84,7 @@ export async function createMasteringBillingSession({db,stripe,settings,identity
       if(access.member_active)return {status:409,error:'Quick Master is already included in your membership.'};
       if(access.free_remaining||access.paid_remaining)return {status:409,error:'Use your available Quick Master exports before buying another.'};
     }
-    const price=await stripe.prices.retrieve(forMember?settings.memberPrice:settings.creditPrice);
+    const price=await stripe.prices.retrieve(forMember?settings.memberPrice:settings.creditPrice,settings.tax_enabled?{expand:['product']}:{});
     if(!validPrice(price,settings,type,{checkActive:true}))return {status:503,error:'This price is not available yet.'};
     if(!a.stripe_customer_id){
       const created=await stripe.customers.create({email:identity.email||undefined,metadata:{identity_id:identity.id,purpose:'quick_master'}},
@@ -97,7 +101,10 @@ export async function createMasteringBillingSession({db,stripe,settings,identity
       const session=await stripe.checkout.sessions.retrieve(previousId);
       if(!modeMatches(session,settings.mode)||id(session.customer)!==a.stripe_customer_id||session.metadata?.identity_id!==a.user_id
         ||session.metadata?.service!==type)throw new Error('Existing checkout does not match the account.');
-      if(session.status==='open'&&session.url)return {url:session.url};
+      if(session.status==='open'&&session.url){
+        if(Boolean(session.automatic_tax?.enabled)!==Boolean(settings.tax_enabled))return {status:409,error:'A checkout with older settings is still open. Try again once it expires.'};
+        return {url:session.url};
+      }
       // Do not offer a second Checkout while a payment is settling or its webhook is pending.
       if(session.status==='complete'&&forMember){
         const subscriptionId=id(session.subscription);
@@ -126,6 +133,7 @@ export async function createMasteringBillingSession({db,stripe,settings,identity
       integration_identifier:'quick_master_'+suffix,
       customer:a.stripe_customer_id,client_reference_id:a.user_id,metadata:meta,
       line_items:[{price:price.id,quantity:1}],
+      ...(settings.tax_enabled?{automatic_tax:{enabled:true},billing_address_collection:'required',customer_update:{address:'auto'}}:{}),
       ...(forMember?{subscription_data:{metadata:meta}}:{payment_intent_data:{metadata:meta}}),
       success_url:origin+returnPath+'?'+query+'=success',
       cancel_url:origin+returnPath+'?'+query+'=cancel',

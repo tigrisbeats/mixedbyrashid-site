@@ -1,8 +1,8 @@
 import Stripe from 'stripe';
-import {getDb} from '../lib/db.mjs';
+import {masteringDb} from '../lib/mastering-db.mjs';
 import {masteringRuntimeConfig} from '../lib/mastering-config.mjs';
 import {masteringStripe,applyMasteringEvent} from '../lib/mastering-billing.mjs';
-export function createMasteringWebhook({config=masteringRuntimeConfig,db=getDb,stripe=masteringStripe,process=applyMasteringEvent}={}){
+export function createMasteringWebhook({config=masteringRuntimeConfig,db=masteringDb,stripe=masteringStripe,process=applyMasteringEvent}={}){
   return async(request)=>{
     if(request.method!=='POST')return Response.json({error:'Method not allowed.'},{status:405});
     const settings=config();
@@ -16,7 +16,7 @@ export function createMasteringWebhook({config=masteringRuntimeConfig,db=getDb,s
     }catch{return Response.json({error:'Invalid Stripe signature.'},{status:400});}
     if(event.livemode!==(settings.mode==='live'))return Response.json({error:'Unexpected Stripe mode.'},{status:400});
     try{
-      await process({db:db(),stripe:stripe(settings.secretKey),settings,event});
+      await process({db:db(settings.mode),stripe:stripe(settings.secretKey),settings,event});
       return Response.json({received:true});
     }catch(e){
       console.error('mastering-billing-webhook-failed',{id:event.id,type:event.type,code:e.code||'unknown'});

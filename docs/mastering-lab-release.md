@@ -15,3 +15,7 @@ The customer plan is three free mastered exports per verified account, then eith
 ## Cutover and rollback
 
 Only enable Mastering Lab checkout on production after the test checklist passes. Scope new Stripe secrets and endpoint signing secrets to Netlify Functions; do not rotate or overwrite legacy checkout credentials as part of this release. Apply the additive database migration, verify readiness in the new deployment, and preserve the previous Netlify deploy ID. If anything fails, stop new Checkout sessions without removing working member access or cancellation; keep verified webhooks and the Customer Portal reachable for existing subscribers. Do not delete customers, credits, Stripe objects, or tables as rollback.
+
+## Tax-inclusive Quick Master prices
+
+No tax setting is enabled by default. Confirm which offers are taxable with the applicable authority and confirm the actual seller registration before enabling Stripe Tax. For each taxable offer, use an independently verified Stripe product tax code and an inclusive USD price so the advertised gross totals stay $10 and $20. For Quick Master’s separate Checkout integration, require `MASTERING_TAX_INCLUSIVE_ENABLED`, confirmed registration, both verified product codes, actual Stripe tax-inclusive prices, and a sandbox checkout with a Texas address that confirms receipt tax treatment and unchanged gross totals. Do not change Stripe account-wide defaults or legacy services. Do not label transactions exempt without verified eligibility.

@@ -12,9 +12,14 @@ export function resolveMasteringRuntime(values={}) {
   const portalConfiguration = fromMode('PORTAL_CONFIG_ID');
   const canReadStripe = Boolean(mode && new RegExp('^(sk|rk)_'+mode+'_').test(secretKey));
   const canVerifyStripe = canReadStripe && signingSecret.startsWith('whsec_');
-  const paid = enabled && canVerifyStripe && values.MASTERING_BILLING_ENABLED === 'true';
+  const taxRequested = values.MASTERING_TAX_INCLUSIVE_ENABLED === 'true';
+  const memberTaxCode = String(values.MASTERING_MEMBER_TAX_CODE || '').trim();
+  const creditTaxCode = String(values.MASTERING_CREDIT_TAX_CODE || '').trim();
+  const taxReady = values.MASTERING_TAX_REGISTRATION_CONFIRMED === 'true' && /^txcd_\d+$/.test(memberTaxCode) && /^txcd_\d+$/.test(creditTaxCode);
+  const paid = enabled && canVerifyStripe && values.MASTERING_BILLING_ENABLED === 'true' && (!taxRequested || taxReady);
   return {
     mode, enabled, secretKey, signingSecret, memberPrice, creditPrice, portalConfiguration,
+    tax_enabled:taxRequested && taxReady, memberTaxCode, creditTaxCode,
     webhook_enabled: Boolean(canVerifyStripe && (memberPrice.startsWith('price_') || creditPrice.startsWith('price_'))),
     // Existing customer lifecycle continues when new sales are disabled.
     checkout_available: Boolean(paid && memberPrice.startsWith('price_') && portalConfiguration.startsWith('bpc_')),
@@ -32,7 +37,7 @@ export function sandboxDatabaseMatches(connection, host) {
 }
 export function masteringRuntimeConfig() {
   const values = {};
-  for (const k of ['MASTERING_LAB_ENABLED','MASTERING_BILLING_ENABLED','MASTERING_USE_EXISTING_STRIPE_KEY','STRIPE_TEST_SECRET_KEY']) values[k] = Netlify.env.get(k);
+  for (const k of ['MASTERING_LAB_ENABLED','MASTERING_BILLING_ENABLED','MASTERING_USE_EXISTING_STRIPE_KEY','STRIPE_TEST_SECRET_KEY','MASTERING_TAX_INCLUSIVE_ENABLED','MASTERING_TAX_REGISTRATION_CONFIRMED','MASTERING_MEMBER_TAX_CODE','MASTERING_CREDIT_TAX_CODE']) values[k] = Netlify.env.get(k);
   values.CONTEXT = Netlify.env.get('CONTEXT') || Netlify.env.get('PORTAL_CONTEXT');
   for (const mode of ['LIVE','TEST']) {
     for (const name of ['SECRET_KEY','SIGNING_SECRET','MEMBER_PRICE_ID','CREDIT_PRICE_ID','PORTAL_CONFIG_ID']) {
@@ -40,7 +45,7 @@ export function masteringRuntimeConfig() {
       values[k]=Netlify.env.get(k);
     }
   }
-  if (values.CONTEXT === 'deploy-preview' && !sandboxDatabaseMatches(Netlify.env.get('DATABASE_URL'), Netlify.env.get('MASTERING_TEST_DB_HOST'))) {
+  if (values.CONTEXT === 'deploy-preview' && !sandboxDatabaseMatches(Netlify.env.get('MASTERING_TEST_DATABASE_URL'), Netlify.env.get('MASTERING_TEST_DB_HOST'))) {
     return resolveMasteringRuntime({});
   }
   return resolveMasteringRuntime(values);

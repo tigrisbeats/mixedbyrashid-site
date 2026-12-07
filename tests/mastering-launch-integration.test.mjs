@@ -46,3 +46,12 @@ test('sandbox database guard accepts the intended endpoint and rejects an unrela
  assert.equal(sandboxDatabaseMatches('postgres://user@ep-production.neon.tech/neondb',host),false);
  assert.equal(sandboxDatabaseMatches('postgres://user@ep-preview.neon.tech/neondb',''),false);
 });
+
+test('tax-inclusive checkout remains disabled pending confirmed registration and both product codes',()=>{
+  const base={CONTEXT:'deploy-preview',MASTERING_LAB_ENABLED:'true',MASTERING_BILLING_ENABLED:'true',MASTERING_TEST_SECRET_KEY:'sk_test_fixture',MASTERING_TEST_SIGNING_SECRET:'whsec_fixture',MASTERING_TEST_MEMBER_PRICE_ID:'price_membership',MASTERING_TEST_CREDIT_PRICE_ID:'price_credit',MASTERING_TEST_PORTAL_CONFIG_ID:'bpc_fake',MASTERING_TAX_INCLUSIVE_ENABLED:'true'};
+  assert.equal(resolveMasteringRuntime(base).checkout_available,false);
+  assert.equal(resolveMasteringRuntime({...base,MASTERING_TAX_REGISTRATION_CONFIRMED:'true'}).tax_enabled,false);
+  const ready=resolveMasteringRuntime({...base,MASTERING_TAX_REGISTRATION_CONFIRMED:'true',MASTERING_MEMBER_TAX_CODE:'txcd_1',MASTERING_CREDIT_TAX_CODE:'txcd_2'});
+  assert.equal(ready.tax_enabled,true);
+  assert.equal(ready.checkout_available,true);
+});

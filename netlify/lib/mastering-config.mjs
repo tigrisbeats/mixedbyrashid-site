@@ -6,7 +6,8 @@ export function resolveMasteringRuntime(values={}) {
   const freeProduction = mode === 'live' && values.MASTERING_FREE_LAUNCH_ENABLED === 'true';
   const enabled = Boolean(mode && (values.MASTERING_LAB_ENABLED === 'true' || freeProduction));
   const existingTestKey = mode === 'test' && values.MASTERING_USE_EXISTING_STRIPE_KEY === 'true' ? String(values.STRIPE_TEST_SECRET_KEY || '').trim() : '';
-  const secretKey = fromMode('SECRET_KEY') || existingTestKey;
+  const existingLiveKey = mode === 'live' && values.MASTERING_USE_EXISTING_LIVE_STRIPE_KEY === 'true' ? String(values.STRIPE_LIVE_SECRET_KEY || '').trim() : '';
+  const secretKey = fromMode('SECRET_KEY') || existingTestKey || existingLiveKey;
   const signingSecret = fromMode('SIGNING_SECRET');
   const memberPrice = fromMode('MEMBER_PRICE_ID');
   const creditPrice = fromMode('CREDIT_PRICE_ID');
@@ -18,7 +19,8 @@ export function resolveMasteringRuntime(values={}) {
   const creditTaxCode = String(values.MASTERING_CREDIT_TAX_CODE || '').trim();
   const taxReady = values.MASTERING_TAX_REGISTRATION_CONFIRMED === 'true' && /^txcd_\d+$/.test(memberTaxCode) && /^txcd_\d+$/.test(creditTaxCode);
   const taxResolved = mode !== 'live' || values.MASTERING_LIVE_TAX_TREATMENT_RESOLVED === 'true';
-  const paid = enabled && canVerifyStripe && taxResolved && values.MASTERING_BILLING_ENABLED === 'true' && (!taxRequested || taxReady);
+  const billingEnabled = mode === 'live' ? values.MASTERING_PAID_LAUNCH_ENABLED === 'true' : values.MASTERING_BILLING_ENABLED === 'true';
+  const paid = enabled && canVerifyStripe && taxResolved && billingEnabled && (!taxRequested || taxReady);
   return {
     mode, enabled, secretKey, signingSecret, memberPrice, creditPrice, portalConfiguration,
     tax_enabled:taxRequested && taxReady, memberTaxCode, creditTaxCode,
@@ -39,7 +41,7 @@ export function sandboxDatabaseMatches(connection, host) {
 }
 export function masteringRuntimeConfig() {
   const values = {};
-  for (const k of ['MASTERING_LAB_ENABLED','MASTERING_BILLING_ENABLED','MASTERING_USE_EXISTING_STRIPE_KEY','STRIPE_TEST_SECRET_KEY','MASTERING_TAX_INCLUSIVE_ENABLED','MASTERING_TAX_REGISTRATION_CONFIRMED','MASTERING_MEMBER_TAX_CODE','MASTERING_CREDIT_TAX_CODE','MASTERING_LIVE_TAX_TREATMENT_RESOLVED','MASTERING_FREE_LAUNCH_ENABLED']) values[k] = Netlify.env.get(k);
+  for (const k of ['MASTERING_LAB_ENABLED','MASTERING_BILLING_ENABLED','MASTERING_USE_EXISTING_STRIPE_KEY','STRIPE_TEST_SECRET_KEY','MASTERING_TAX_INCLUSIVE_ENABLED','MASTERING_TAX_REGISTRATION_CONFIRMED','MASTERING_MEMBER_TAX_CODE','MASTERING_CREDIT_TAX_CODE','MASTERING_LIVE_TAX_TREATMENT_RESOLVED','MASTERING_FREE_LAUNCH_ENABLED','MASTERING_PAID_LAUNCH_ENABLED','MASTERING_USE_EXISTING_LIVE_STRIPE_KEY','STRIPE_LIVE_SECRET_KEY']) values[k] = Netlify.env.get(k);
   values.CONTEXT = Netlify.env.get('CONTEXT') || Netlify.env.get('PORTAL_CONTEXT');
   for (const mode of ['LIVE','TEST']) {
     for (const name of ['SECRET_KEY','SIGNING_SECRET','MEMBER_PRICE_ID','CREDIT_PRICE_ID','PORTAL_CONFIG_ID']) {

@@ -57,7 +57,7 @@ test('tax-inclusive checkout remains disabled pending confirmed registration and
 });
 
 test('production checkout stays off until live tax treatment is resolved',()=>{
- const config={CONTEXT:'production',MASTERING_LAB_ENABLED:'true',MASTERING_BILLING_ENABLED:'true',MASTERING_LIVE_SECRET_KEY:'sk_live_fixture',MASTERING_LIVE_SIGNING_SECRET:'whsec_fixture',MASTERING_LIVE_MEMBER_PRICE_ID:'price_live',MASTERING_LIVE_CREDIT_PRICE_ID:'price_credit',MASTERING_LIVE_PORTAL_CONFIG_ID:'bpc_fixture'};
+ const config={CONTEXT:'production',MASTERING_LAB_ENABLED:'true',MASTERING_PAID_LAUNCH_ENABLED:'true',MASTERING_LIVE_SECRET_KEY:'sk_live_fixture',MASTERING_LIVE_SIGNING_SECRET:'whsec_fixture',MASTERING_LIVE_MEMBER_PRICE_ID:'price_live',MASTERING_LIVE_CREDIT_PRICE_ID:'price_credit',MASTERING_LIVE_PORTAL_CONFIG_ID:'bpc_fixture'};
  assert.equal(resolveMasteringRuntime(config).checkout_available,false);
  assert.equal(resolveMasteringRuntime(config).webhook_enabled,true);
  assert.equal(resolveMasteringRuntime({...config,MASTERING_LIVE_TAX_TREATMENT_RESOLVED:'true'}).checkout_available,true);
@@ -72,7 +72,25 @@ test('free production launch allows free exports without opening paid checkout',
  assert.equal(resolveMasteringRuntime({CONTEXT:'deploy-preview',MASTERING_FREE_LAUNCH_ENABLED:'true'}).enabled,false);
  const request=new Request('https://unit.invalid/api/mastering-public-status');
  const handler=createMasteringPublicStatus({config:()=>settings,db:mode=>{assert.equal(mode,'live');return async()=>[];}});
- assert.deepEqual(await (await handler(request)).json(),{free_exports_available:true,paid_enrollment_open:false});
+ assert.deepEqual(await (await handler(request)).json(),{free_exports_available:true,paid_enrollment_open:false,billing_catalog_verified:false});
  const failure=createMasteringPublicStatus({config:()=>settings,db:()=>{throw Error('unavailable')}});
  assert.equal((await failure(request)).status,503);
+});
+
+import {guardMasteringSales,verifyMasteringCatalog} from '../netlify/lib/mastering-catalog.mjs';
+test('live catalog checks keep sales off when Stripe rejects the launch contract',async()=>{
+ const raw={CONTEXT:'production',MASTERING_FREE_LAUNCH_ENABLED:'true',MASTERING_PAID_LAUNCH_ENABLED:'true',MASTERING_LIVE_TAX_TREATMENT_RESOLVED:'true',MASTERING_USE_EXISTING_LIVE_STRIPE_KEY:'true',STRIPE_LIVE_SECRET_KEY:'rk_live_fixture',MASTERING_LIVE_SIGNING_SECRET:'whsec_fixture',MASTERING_LIVE_MEMBER_PRICE_ID:'price_member_verified',MASTERING_LIVE_CREDIT_PRICE_ID:'price_credit_verified',MASTERING_LIVE_PORTAL_CONFIG_ID:'bpc_verified'};
+ const settings=resolveMasteringRuntime(raw);
+ assert.equal(settings.secretKey,'rk_live_fixture');
+ assert.equal(resolveMasteringRuntime({...raw,CONTEXT:'deploy-preview'}).secretKey,'');
+ assert.equal(resolveMasteringRuntime({...raw,MASTERING_PAID_LAUNCH_ENABLED:'false'}).checkout_available,false);
+ assert.equal((await guardMasteringSales(settings,async()=>false)).checkout_available,false);
+ assert.equal((await guardMasteringSales(settings,async()=>true)).checkout_available,true);
+ const fake=(good)=>({prices:{retrieve:async id=>id===settings.memberPrice?
+  {id,active:true,livemode:true,currency:'usd',unit_amount:good?2000:3000,billing_scheme:'per_unit',type:'recurring',recurring:{interval:'month',interval_count:1,usage_type:'licensed'}}:
+  {id,active:true,livemode:true,currency:'usd',unit_amount:1000,billing_scheme:'per_unit',type:'one_time'}},
+  billingPortal:{configurations:{retrieve:async()=>({active:true,livemode:true,features:{subscription_cancel:{enabled:true,mode:'at_period_end'},subscription_update:{enabled:false}}})}}
+ });
+ assert.equal(await verifyMasteringCatalog({...settings,portalConfiguration:'bpc_bad'},()=>fake(false)),false);
+ assert.equal(await verifyMasteringCatalog(settings,()=>fake(true)),true);
 });

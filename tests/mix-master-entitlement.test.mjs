@@ -20,7 +20,7 @@ function settled(invoiceId='in_test_month_1',periodStart=start,periodEnd=end){
        period:{start:periodStart,end:periodEnd}}]}}
  };
 }
-test('five-song access accepts only the correct settled Stripe price, identity and current service period',()=>{
+test('ten-song access accepts only the correct settled Stripe price, identity and current service period',()=>{
  assert(verifiedMixMasterCycle(settled(),account,priceId,now));
  for(const mutate of [
   s=>s.livemode=true,s=>s.metadata.identity_id='another-user',s=>s.customer='cus_other',
@@ -35,7 +35,7 @@ test('five-song access accepts only the correct settled Stripe price, identity a
  assert.equal(verifiedMixMasterCycle(settled(),account,undefined,now),null);
 });
 
-test('paired claims cap at five per cycle, remain idempotent, reconcile renewal and honor holds',async()=>{
+test('paired claims cap at ten per cycle, remain idempotent, reconcile renewal and honor holds',async()=>{
  const db=new PGlite();
  const qTag=(conn)=>(parts,...vals)=>conn.query(parts.reduce((acc,x,i)=>acc+(i?'$'+i:'')+x,''),vals).then(r=>r.rows);
  const q=qTag(db);q.begin=fn=>db.transaction(tx=>fn(qTag(tx)));
@@ -47,21 +47,21 @@ test('paired claims cap at five per cycle, remain idempotent, reconcile renewal 
   assert.equal((await claimMixMasterPair(q,input())).reason,'membership_required');
   const activated=await sync([settled()]);
   assert(activated?.id);
-  assert.equal((await mixMasterAllowance(q,'test',userId)).remaining,5);
+  assert.equal((await mixMasterAllowance(q,'test',userId)).remaining,10);
   assert.equal((await sync([settled()])).id,activated.id);
   const first=input(),repeats=await Promise.all([claimMixMasterPair(q,first),claimMixMasterPair(q,first)]);
   assert(repeats.every(r=>r.allowed&&r.claimId===repeats[0].claimId));
   assert.equal((await claimMixMasterPair(q,{...first,canonicalSongId:randomUUID()})).reason,'request_conflict');
   assert.equal((await claimMixMasterPair(q,{...first,requestId:randomUUID()})).claimId,repeats[0].claimId);
-  const burst=await Promise.all(Array.from({length:8},()=>claimMixMasterPair(q,input())));
-  assert.equal(burst.filter(x=>x.allowed).length,4);
+  const burst=await Promise.all(Array.from({length:12},()=>claimMixMasterPair(q,input())));
+  assert.equal(burst.filter(x=>x.allowed).length,9);
   assert.equal((await mixMasterAllowance(q,'test',userId)).remaining,0);
   assert.equal((await claimMixMasterPair(q,input(undefined,undefined,{mode:'live'}))).reason,'membership_required');
   assert.equal((await claimMixMasterPair(q,input(undefined,undefined,{userId:'other-user'}))).reason,'membership_required');
-  // Renewal grants the next five without removing historical pair claims.
+  // Renewal grants the next ten without removing historical pair claims.
   const next=settled('in_test_month_2',now-10,now+2500);
   assert((await sync([next]))?.id);
-  assert.equal((await mixMasterAllowance(q,'test',userId)).remaining,5);
+  assert.equal((await mixMasterAllowance(q,'test',userId)).remaining,10);
   await db.query('INSERT INTO quick_master_subscription_holds (mode,stripe_subscription_id,reason,event_id) VALUES ($1,$2,$3,$4)',['test',subId,'refund','evt_test']);
   assert.equal((await claimMixMasterPair(q,input())).reason,'membership_required');
   assert.equal(await sync([next]),null);

@@ -1,4 +1,4 @@
-const SONG_LIMIT=5;
+const SONG_LIMIT=10;
 export const bundleType='mix_master_five_membership';
 const validUUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const id=(value)=>typeof value==='string'?value:value?.id;

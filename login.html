@@ -17,8 +17,8 @@
 <main class="shell auth-wrap">
 <section class="auth-card">
 <div class="eyebrow">Client Portal</div>
-<h1>Open your project.</h1>
-<p>Use the same email address you used at checkout. Paid orders connect to your account by email.</p>
+<h1 id="login-title">Open your project.</h1>
+<p id="login-copy">Use the same email address you used at checkout. Paid orders connect to your account by email.</p>
 <form class="auth-grid" method="post" action="/api/portal-login">
 <input name="email" type="email" autocomplete="email" placeholder="Email" required>
 <input name="password" type="password" autocomplete="current-password" placeholder="Password" required>
@@ -37,6 +37,10 @@ const nextPath=document.getElementById('nextPath');
 const requestedNext=q.get('next');
 if(requestedNext && requestedNext.startsWith('/') && !requestedNext.startsWith('//')){
   nextPath.value=requestedNext;
+  if(requestedNext==='/mastering-lab/'){
+    document.getElementById('login-title').textContent='Log in to Mastering Lab.';
+    document.getElementById('login-copy').textContent='Sign in to access your free exports, credits, or membership. Audio stays in your browser.';
+  }
 }
 if(q.get('recovery')==='1'){
   location.replace('/reset-password');

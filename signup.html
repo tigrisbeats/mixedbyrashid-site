@@ -18,11 +18,11 @@
 <section class="auth-card">
 <div class="eyebrow">Client Portal</div>
 <h1>Create your account.</h1>
-<p>Use the same email address you used at Stripe checkout so your paid project can attach automatically.</p>
+<p id="signup-copy">Use the same email address you used at Stripe checkout so your paid project can attach automatically.</p>
 <form class="auth-grid" method="post" action="/api/portal-signup">
-<input name="fullName" type="text" autocomplete="name" placeholder="Name">
-<input name="email" type="email" autocomplete="email" placeholder="Email used at checkout" required>
-<input name="password" type="password" autocomplete="new-password" minlength="8" placeholder="Create password" required>
+<input aria-label="Full name" name="fullName" type="text" autocomplete="name" placeholder="Name">
+<input name="email" type="email" autocomplete="email" id="signup-email" aria-label="Email address" placeholder="Email used at checkout" required>
+<input aria-label="Password" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="Create password" required>
 <button class="btn" type="submit">Create account</button>
 </form>
 <p class="note">Already have an account? <a href="/login">Log in.</a></p>
@@ -31,6 +31,12 @@
 <script>
 const q=new URLSearchParams(location.search);
 const s=document.getElementById('authStatus');
+if(q.get('from')==='memberships'){
+ const eyebrow=document.querySelector('.eyebrow');
+ eyebrow.textContent='Free account';
+ document.getElementById('signup-copy').textContent='No card or paid membership required. Your free account includes your first 3 Quick Master exports.';
+ document.getElementById('signup-email').placeholder='Email address';
+}
 if(q.get('created')==='1') s.textContent='Account created. Check your email to confirm it, then log in.';
 if(q.get('error')) s.textContent='That request could not be completed. Check your information and try again.';
 </script>

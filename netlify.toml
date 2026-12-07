@@ -1,3 +1,0 @@
-# Temporary provider rehearsal. Only Preview 35 runs against its sandbox data.
-[context.deploy-preview]
-  command = 'if [ "$DEPLOY_PRIME_URL" = "https://deploy-preview-35--mixedbyrashid.netlify.app" ]; then STUDIO_HOSTED_QA=1 node --test tests/member-studio-song-delivery.test.mjs; fi'

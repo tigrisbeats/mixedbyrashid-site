@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Studio requests | MixedByRashid</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/site-chrome.css"><link rel="stylesheet" href="./requests.css"></head>
+<body>
+<a class="site-skip" href="#main-content">Skip to Studio requests</a>
+<header class="site-header site-shell">
+<div class="site-header-top"><a class="site-brand" href="/" aria-label="MixedByRashid home">MIXED<span>BY</span>RASHID</a><a class="site-book" href="/book">Book Studio</a></div>
+<nav class="site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/#services">Services</a><a href="/mastering-lab/">Mastering Lab</a><a href="/memberships/">Memberships</a><a href="/beats">Beat Store</a><a href="/#credits">Credits</a><a href="/#testimonials">Reviews</a><a href="/#process">How it works</a><a href="/#faq">FAQ</a><a href="/policies">Policies</a><a href="/#contact">Contact</a><a href="/client">Client Portal</a></nav>
+</header>
+<main class="shell studio-panel" id="main-content">
+<h1>Studio requests</h1><p id="instructions">Pick a studio time in Dallas local time. A request is not a reservation. No deposit is charged for a covered member session.</p>
+<p id="status" role="status" aria-live="polite">Checking access…</p>
+<a id="login" hidden href="/login?next=%2Fstudio-membership%2F" class="btn secondary">Sign in</a>
+<form id="member-form" hidden>
+<label>Start (Dallas time)<input id="start-time" type="datetime-local" required></label>
+<label>End (Dallas time)<input id="end-time" type="datetime-local" required></label>
+<button class="btn primary" type="submit">Request this time</button>
+</form>
+<section id="requests" aria-label="Studio requests"></section>
+<section id="studio-songs" aria-label="Included Studio songs" hidden><h2>Included Studio songs</h2>
+<p id="studio-songs-status" role="status" aria-live="polite"></p><div id="studio-songs-list"></div></section>
+</main><script type="module" src="./requests.mjs"></script></body>
+</html>

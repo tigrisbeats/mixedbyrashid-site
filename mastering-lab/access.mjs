@@ -9,7 +9,7 @@ const retry=document.getElementById('retry-access');
 const exportNote=document.getElementById('export-note');
 const taxNote=document.getElementById('tax-note');
 const paidNotice=document.getElementById('paid-notice');
-let state={kind:'loading'}, onChange=()=>{}, billingBusy=false, refreshing=false, checkoutOpened=false;
+let state={kind:'loading'}, onChange=()=>{}, billingBusy=false, refreshing=false, checkoutOpened=false, publicBillingOpen=false;
 const report=(s,options={})=>{
  state=s;
  const a=s.data??{}, n=a.free_remaining, paid=a.paid_remaining??0;
@@ -24,7 +24,7 @@ const report=(s,options={})=>{
  exportNote.textContent=s.kind==='ready'?member?'Exports are included with your membership.':n>0?
  `You have ${n} free export${n===1?'':'s'} left. Previewing doesn’t use one.`:paid>0?`You have ${paid} paid export${paid===1?'':'s'} available.`:(a.credit_checkout_available||a.checkout_available?'No exports left. See the paid options below.':'No exports left. Paid access is coming soon.'):
  s.kind==='anon'?'Sign in below for 3 free exports. Previewing doesn’t use one.':'Previewing doesn’t use an export.';
- if(paidNotice)paidNotice.hidden=Boolean(a.checkout_available||a.credit_checkout_available);
+ if(paidNotice)paidNotice.hidden=Boolean(publicBillingOpen||a.checkout_available||a.credit_checkout_available);
  if(taxNote)taxNote.hidden=!(s.kind==='ready'&&a.tax_included);
  signIn.hidden=s.kind!=='anon';
  join.hidden=!(s.kind==='ready'&&!member&&a.checkout_available);
@@ -59,7 +59,12 @@ async function refresh(){
    notice==='cancel'&&!data.member_active?'Checkout canceled. No new membership was activated.':credit==='success'&&!data.can_master?'Payment is being verified. Check access again in a moment.':credit==='cancel'?'Checkout canceled. No export was purchased.':undefined;
   if(notice||credit){const url=new URL(location.href);url.searchParams.delete('membership');url.searchParams.delete('credit');history.replaceState(null,'',url);}
   report({kind:'ready',data,message},{retry:checkoutOpened||notice==='success'&&!data.member_active||credit==='success'&&!data.can_master});
- }catch(error){report({kind:error.code===401?'anon':'unavailable'});}
+ }catch(error){
+  if(error.code===401){
+   report({kind:'anon'});
+   try{const settings=await api('/api/mastering-public-status',undefined,timeout(4500));publicBillingOpen=settings.paid_enrollment_open===true;report({kind:'anon'});}catch{}
+  }else report({kind:'unavailable'});
+ }
  finally{refreshing=false;}
 }
 export function watchAccess(callback){onChange=callback;refresh()}

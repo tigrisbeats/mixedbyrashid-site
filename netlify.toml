@@ -1,3 +1,0 @@
-# Temporary billing check. Only Preview 35 can create a test Checkout Session.
-[context.deploy-preview]
-  command = 'if [ "$DEPLOY_PRIME_URL" = "https://deploy-preview-35--mixedbyrashid.netlify.app" ]; then node scripts/studio-test-checkout.mjs; fi'

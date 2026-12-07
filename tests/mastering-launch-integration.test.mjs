@@ -62,3 +62,17 @@ test('production checkout stays off until live tax treatment is resolved',()=>{
  assert.equal(resolveMasteringRuntime(config).webhook_enabled,true);
  assert.equal(resolveMasteringRuntime({...config,MASTERING_LIVE_TAX_TREATMENT_RESOLVED:'true'}).checkout_available,true);
 });
+
+import {createMasteringPublicStatus} from '../netlify/functions/mastering-public-status.mjs';
+test('free production launch allows free exports without opening paid checkout',async()=>{
+ const settings=resolveMasteringRuntime({CONTEXT:'production',MASTERING_FREE_LAUNCH_ENABLED:'true'});
+ assert(settings.enabled);
+ assert.equal(settings.checkout_available,false);
+ assert.equal(settings.credit_checkout_available,false);
+ assert.equal(resolveMasteringRuntime({CONTEXT:'deploy-preview',MASTERING_FREE_LAUNCH_ENABLED:'true'}).enabled,false);
+ const request=new Request('https://unit.invalid/api/mastering-public-status');
+ const handler=createMasteringPublicStatus({config:()=>settings,db:mode=>{assert.equal(mode,'live');return async()=>[];}});
+ assert.deepEqual(await (await handler(request)).json(),{free_exports_available:true,paid_enrollment_open:false});
+ const failure=createMasteringPublicStatus({config:()=>settings,db:()=>{throw Error('unavailable')}});
+ assert.equal((await failure(request)).status,503);
+});

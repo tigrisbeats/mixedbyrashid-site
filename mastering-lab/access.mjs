@@ -8,6 +8,7 @@ const manage=document.getElementById('manage');
 const retry=document.getElementById('retry-access');
 const exportNote=document.getElementById('export-note');
 const taxNote=document.getElementById('tax-note');
+const paidNotice=document.getElementById('paid-notice');
 let state={kind:'loading'}, onChange=()=>{}, billingBusy=false, refreshing=false, checkoutOpened=false;
 const report=(s,options={})=>{
  state=s;
@@ -18,11 +19,12 @@ const report=(s,options={})=>{
   anon:'Sign in or create a free account for your first 3 exports.',
   unavailable:'Export access is temporarily unavailable. You can still preview your mix.',
   ready:member?'Membership active. Your Quick Master exports are included.':
-   n>0?`${n} free export${n===1?'':'s'} remaining.`:paid>0?`${paid} paid export${paid===1?'':'s'} ready.`:'You’ve used all 3 free exports. Buy one for $10, or join for unlimited exports.'
+   n>0?`${n} free export${n===1?'':'s'} remaining.`:paid>0?`${paid} paid export${paid===1?'':'s'} ready.`:'You’ve used all 3 free exports.'
  })[s.kind];
  exportNote.textContent=s.kind==='ready'?member?'Exports are included with your membership.':n>0?
- `You have ${n} free export${n===1?'':'s'} left. Previewing doesn’t use one.`:paid>0?`You have ${paid} paid export${paid===1?'':'s'} available.`:'No exports left. See the paid options below.':
+ `You have ${n} free export${n===1?'':'s'} left. Previewing doesn’t use one.`:paid>0?`You have ${paid} paid export${paid===1?'':'s'} available.`:(a.credit_checkout_available||a.checkout_available?'No exports left. See the paid options below.':'No exports left. Paid access is coming soon.'):
  s.kind==='anon'?'Sign in below for 3 free exports. Previewing doesn’t use one.':'Previewing doesn’t use an export.';
+ if(paidNotice)paidNotice.hidden=Boolean(a.checkout_available||a.credit_checkout_available);
  if(taxNote)taxNote.hidden=!(s.kind==='ready'&&a.tax_included);
  signIn.hidden=s.kind!=='anon';
  join.hidden=!(s.kind==='ready'&&!member&&a.checkout_available);
@@ -75,7 +77,7 @@ export async function authorizeExport(attempt){
   if(error.code===401){report({kind:'anon'});throw Error('Your session ended. Sign in and try again.')}
   if(error.code===403&&valid(error.data)){
    report({kind:'ready',data:error.data});attempt.sent=false;
-   throw Error('No exports left. See the $10 and membership options below.');
+   throw Error(error.data.credit_checkout_available||error.data.checkout_available?'No exports left. See the paid options below.':'No exports left. Paid access is coming soon.');
   }
   throw Error('Couldn’t confirm access. Retry this same export; it won’t use another credit.');
  }

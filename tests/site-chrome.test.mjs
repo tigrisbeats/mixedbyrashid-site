@@ -15,3 +15,12 @@ test('every public and portal page shares the same whole-site, same-tab menu',as
   assert.equal((s.match(/class="site-book" href="\/book"/g)||[]).length,1,path);
  }
 });
+
+test('homepage section URLs select their tab instead of Home',async()=>{
+ const {sectionTab}=await import('../site-navigation.mjs');
+ const tab=path=>({getAttribute:()=>path});
+ const entries=['/','/#services','/#contact','/#faq','/memberships/'].map(tab);
+ for(const [fragment,index] of [['#services',1],['#contact',2],['#faq',3],['#main-content',0],['',0]]){
+  assert.equal(sectionTab(entries,fragment),entries[index]);
+ }
+});

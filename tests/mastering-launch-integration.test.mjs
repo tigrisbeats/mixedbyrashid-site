@@ -7,6 +7,7 @@ import {presets,masteringSettings,finish,measure,db,wav,audioInfo} from '../mast
 const read=(file)=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
 test('portal login returns to the Lab or existing portal, never an external destination',()=>{
   assert.equal(portalLoginDestination('/mastering-lab/'),'/mastering-lab/');
+  assert.equal(portalLoginDestination('/memberships/?mixmaster=success'),'/memberships/?mixmaster=success');
   assert.equal(portalLoginDestination('/admin?tab=projects'),'/admin?tab=projects');
   for (const path of ['https://example.invalid','//example.invalid','/\\example.invalid','/\t/example.invalid','/something-else','']) assert.equal(portalLoginDestination(path),'/client');
   assert.match(read('client-dashboard.html'),/href="\/mastering-lab\/"/);

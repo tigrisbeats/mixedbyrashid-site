@@ -8,13 +8,3 @@ a.upload{text-decoration:none}
 [hidden]{display:none!important}#access-status,#export-note{min-height:1.55rem}
 
 #save-wav[hidden]{display:none}
-
-.lab-header{display:block;padding:.65rem 0 .5rem}
-.lab-header-top{display:flex;gap:.5rem 1rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.lab-header-top .brand,.lab-book,.lab-navigation a{display:inline-flex;align-items:center;min-height:44px}
-.lab-book{padding:.25rem .75rem;border:1px solid var(--gold);border-radius:.5rem;color:var(--gold);font-weight:800;text-decoration:none}
-.lab-navigation{display:flex;flex-wrap:wrap;gap:.15rem .2rem;margin-top:.45rem}
-.lab-navigation a{color:var(--sub);padding:0 .45rem;border-bottom:2px solid transparent;text-decoration:none;font-weight:650;font-size:.875rem}
-.lab-navigation a:hover,.lab-navigation a[aria-current=page]{color:var(--ink);border-color:var(--gold)}
-.skip-nav{position:absolute;left:1rem;top:.5rem;transform:translateY(-150%);z-index:2;padding:.5rem;background:var(--gold);color:var(--bg)}
-.skip-nav:focus{transform:none}

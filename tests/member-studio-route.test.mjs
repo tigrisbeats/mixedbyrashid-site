@@ -62,3 +62,15 @@ test('login next accepts Studio routes but no foreign origin',()=>{
  assert.equal(portalLoginDestination('/studio-membership/?view=owner'),'/studio-membership/?view=owner');
  assert.equal(portalLoginDestination('//evil.example/studio-membership/'),'/client');
 });
+
+test('owner code approval uses the saved slot and still requires independent proof of the exact event',async()=>{
+ const saved={requestId:key,status:'requested',startsAt:slot.start,endsAt:slot.end};
+ const own=make({user:async()=>({id:'owner-id'}),load:async (db,id)=>{assert.equal(db,'test');assert.equal(id,key);return saved;}});
+ let lookedUp=0;
+ own.settings.lookUpBlock=async o=>{lookedUp++;assert.deepEqual(o,saved);return {kind:'found',eventId:'exact-google-id'};};
+ assert.equal((await own.handler(post({action:'approve',requestId:key}))).status,200);
+ assert.equal(lookedUp,1);assert.equal(own.spy[0][2].input.calendarEventId,'exact-google-id');
+ assert.equal(own.spy[0][2].verifyBusyBlock,own.settings.verifyBusyBlock);
+ own.settings.lookUpBlock=async()=>({kind:'unavailable'});
+ assert.equal((await own.handler(post({action:'approve',requestId:key}))).status,409);
+});

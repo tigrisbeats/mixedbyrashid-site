@@ -40,9 +40,10 @@ function render(requests){
   if(owner){
    card.append(text('p','Member ID: '+r.memberId));
    if(r.status==='requested'){
-    const label=text('label','Busy block event ID from the linked Google Calendar');
-    const input=document.createElement('input');input.maxLength=255;label.append(input);card.append(label);
-    card.append(button('Verify block and approve',()=>act({action:'approve',requestId:r.id,calendarEventId:input.value.trim()},'Request approved after calendar verification.')),
+    const code=text('code',r.blockCode||'');
+    card.append(text('p','Paste this title onto the Busy block:'),code,
+      button('Copy block title',async()=>{try{await navigator.clipboard.writeText(code.textContent);show('Block title copied.');}catch{show('Select and copy the title shown on the request.');}}),
+      button('Verify block and approve',()=>act({action:'approve',requestId:r.id},'Request approved after calendar verification.')),
       button('Decline request',()=>act({action:'decline',requestId:r.id},'Request declined.')));
    }
    if(r.status==='confirmed'&&Date.parse(r.end)<=Date.now()){
@@ -63,7 +64,7 @@ async function act(body,message){
   try{await refresh()}catch{show(message+' Reload to refresh the request list.');}
  }catch(e){show(e.message)}finally{busy=false}
 }
-if(owner)$('instructions').textContent='Review pending times. On the linked studio calendar, enter an exact Busy block from session start through 30 minutes after session end. Paste its Google Calendar event ID. Approval verifies the block; it does not create an event, send an invitation or charge a deposit.';
+if(owner)$('instructions').textContent='Review pending times. On the linked studio calendar, enter an exact Busy block from session start through 30 minutes after session end. Use the request’s block title, with visibility set to Default. Keep guest details out of the title. Approval verifies the block; it does not create an event, send an invitation or charge a deposit.';
 $('member-form').addEventListener('submit',e=>{
  e.preventDefault();const start=convertDallas($('start-time').value),end=convertDallas($('end-time').value);
  if(!start||!end){show('Choose valid, unambiguous Dallas times.');return;}

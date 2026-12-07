@@ -3,8 +3,8 @@ import { masteringDb } from '../lib/mastering-db.mjs';
 import { masteringRuntimeConfig,sandboxDatabaseMatches } from '../lib/mastering-config.mjs';
 import { studioPaidTermResolver } from '../lib/member-studio-terms.mjs';
 import { makeCalendlyStudioConflictReader } from '../lib/member-studio-calendar.mjs';
-import { makeGoogleCalendarReadToken,makeGoogleCalendarServiceAccountToken,makeGoogleStudioBlockVerifier,makeGoogleStudioConflictReader,makeGoogleStudioRequestCodeLookup,studioCalendarRequestCode } from '../lib/member-studio-google-calendar.mjs';
-import { requestMemberStudio,declineMemberStudio } from '../lib/member-studio-requests.mjs';
+import { makeGoogleCalendarReadToken,makeGoogleCalendarServiceAccountToken,makeGoogleStudioBlockVerifier,makeGoogleStudioConflictReader,makeGoogleStudioRequestCodeLookup,makeGoogleStudioReleaseVerifier,studioCalendarRequestCode } from '../lib/member-studio-google-calendar.mjs';
+import { requestMemberStudio,declineMemberStudio,cancelMemberStudio } from '../lib/member-studio-requests.mjs';
 import { approveManualMemberStudio } from '../lib/member-studio-manual-approval.mjs';
 
 const json=(status,body)=>Response.json(body,{status,headers:{'cache-control':'no-store'}});
@@ -14,8 +14,8 @@ const stringTime=x=>typeof x==='string'&&x.length<=40;
 const isGoogleEventId=x=>typeof x==='string'&&/^[\w-]{1,255}$/.test(x);
 const record=(x,keys)=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const iso=x=>new Date(x).toISOString();
-const listed=(r,owner)=>({id:r.id,start:iso(r.starts_at),end:iso(r.ends_at),minutes:r.minutes,status:r.status,
- studioReserved:r.status==='confirmed'&&!!r.calendar_verified_at,...(owner?{memberId:r.member_id,...(r.status==='requested'?{blockCode:studioCalendarRequestCode(r.id)}:{})}:{})});
+const listed=(r,owner)=>({id:r.id,start:iso(r.starts_at),end:iso(r.ends_at),minutes:r.minutes,status:r.canceled_at?'canceled':r.status,
+ studioReserved:r.status==='confirmed'&&!!r.calendar_verified_at,...(owner?{memberId:r.member_id,...(['requested','confirmed'].includes(r.status)?{blockCode:studioCalendarRequestCode(r.id)}:{})}:{})});
 
 export function studioRequestRuntime(){
  const mode=masteringRuntimeConfig().mode;
@@ -44,6 +44,7 @@ export function studioRequestRuntime(){
  return {enabled:true,mode,reviewEnabled,ownerIds,
   checkSharedCalendar,
   verifyBusyBlock:calendarId&&getAccessToken?makeGoogleStudioBlockVerifier({calendarId,getAccessToken}):null,
+  verifyRelease:calendarId&&getAccessToken?makeGoogleStudioReleaseVerifier({calendarId,getAccessToken}):null,
   lookUpBlock:calendarId&&getAccessToken?makeGoogleStudioRequestCodeLookup({calendarId,getAccessToken}):null};
 }
 
@@ -63,12 +64,12 @@ async function readBody(request){
 }
 
 async function listRequests(sql,subject,owner){
- const rows=owner?await sql`select id,member_id,status,starts_at,ends_at,minutes,calendar_verified_at
+ const rows=owner?await sql`select id,member_id,status,starts_at,ends_at,minutes,calendar_verified_at,canceled_at
    from member_studio_requests where status in ('requested','confirmed')
-    or (status='completed' and completed_at>=now()-interval '90 days')
-    order by case when status='completed' then 1 else 0 end,
-     case when status='completed' then -extract(epoch from starts_at) else extract(epoch from starts_at) end LIMIT 160`
- :await sql`select id,status,starts_at,ends_at,minutes,calendar_verified_at from member_studio_requests
+    or (status='completed' and completed_at>=now()-interval '90 days') or canceled_at>=now()-interval '30 days'
+    order by case when status in ('completed','declined') then 1 else 0 end,
+     case when status in ('completed','declined') then -extract(epoch from starts_at) else extract(epoch from starts_at) end LIMIT 160`
+ :await sql`select id,status,starts_at,ends_at,minutes,calendar_verified_at,canceled_at from member_studio_requests
    where member_id=${subject} order by starts_at desc limit 50`;
  return rows.map(r=>listed(r,owner));
 }
@@ -94,12 +95,12 @@ async function markCompleted(db,{requestId,ownerId}){
 const statusFor=code=>({
  active_paid_studio_term_required:403,owner_required:403,studio_calendar_unavailable:503,paid_term_unavailable:503,
  studio_conflict:409,calendar_block_mismatch:409,calendar_event_already_used:409,already_confirmed:409,not_pending:409,
- not_confirmed_ended:409,request_key_conflict:409,daily_cap:409,weekly_day_cap:409,request_time_passed:409,
+ not_confirmed_ended:409,not_cancelable:409,calendar_block_still_busy:409,request_key_conflict:409,daily_cap:409,weekly_day_cap:409,request_time_passed:409,
 }[code]||422);
 
 export function createMemberStudioRequestsHandler({runtime=studioRequestRuntime,user=portalUser,origin=verifyPortalMutation,db=masteringDb,
  terms=studioPaidTermResolver,requestSlot=requestMemberStudio,approve=approveManualMemberStudio,decline=declineMemberStudio,
- complete=markCompleted,list=listRequests,load=loadSlot}={}){
+ complete=markCompleted,cancel=cancelMemberStudio,list=listRequests,load=loadSlot}={}){
  return async request=>{
   if(!['GET','POST'].includes(request.method))return json(405,{error:'Method not allowed.'});
   try{
@@ -117,7 +118,7 @@ export function createMemberStudioRequestsHandler({runtime=studioRequestRuntime,
     return json(200,{requests:await list(db(config.mode),identity.id,view==='owner')});
    }
    const body=await readBody(request);
-   const actions=['request','approve','decline','complete'];
+   const actions=['request','approve','decline','cancel','complete'];
    if(!body||!actions.includes(body.action))return json(400,{code:'invalid_request'});
    if(body.action!=='request'&&!owner)return json(403,{code:'owner_required'});
    let result;
@@ -149,6 +150,9 @@ export function createMemberStudioRequestsHandler({runtime=studioRequestRuntime,
    }else if(body.action==='decline'){
     if(!record(body,['action','requestId'])||!uuid(body.requestId))return json(400,{code:'invalid_request'});
     result=await decline(db(config.mode),{requestId:body.requestId,trusted:{role:'owner',ownerId:identity.id}});
+   }else if(body.action==='cancel'){
+    if(!record(body,['action','requestId'])||!uuid(body.requestId))return json(400,{code:'invalid_request'});
+    result=await cancel(db(config.mode),{requestId:body.requestId,trusted:{role:'owner',ownerId:identity.id},verifyRelease:config.verifyRelease});
    }else{
     if(!record(body,['action','requestId','attestSessionOccurred'])||!uuid(body.requestId)||body.attestSessionOccurred!==true)return json(400,{code:'invalid_request'});
     result=await complete(db(config.mode),{requestId:body.requestId,ownerId:identity.id});

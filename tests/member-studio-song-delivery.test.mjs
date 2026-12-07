@@ -16,7 +16,7 @@ import {makeGoogleStudioBlockVerifier,makeGoogleStudioConflictReader,makeGoogleS
 test('Studio member lifecycle rejects conflicts, then delivers exactly one verified pair privately',async t=>{
  const pg=new PGlite();
  t.after(()=>pg.close());
- for(const file of ['010_member_studio_requests','014_member_studio_calendar_proof','017_member_studio_song_delivery','017_member_studio_song_delivery'])
+ for(const file of ['010_member_studio_requests','014_member_studio_calendar_proof','017_member_studio_song_delivery','017_member_studio_song_delivery','018_member_studio_cancellation'])
   await pg.exec(await readFile(new URL('../db/'+file+'.sql',import.meta.url),'utf8'));
  const db={begin:cb=>pg.transaction(tr=>cb(async(p,...v)=>(await tr.query(p.reduce((a,b,i)=>a+(i?'$'+i:'')+b,''),v)).rows))};
  // Studio request list also supports a direct query, as it does with postgres.js.

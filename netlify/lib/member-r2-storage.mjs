@@ -29,21 +29,22 @@ export function r2Config(mode,get){
  return {mode,account,bucket,accessKeyId,secretAccessKey};
 }
 
-function keyFor(mode,songId,fileId){
+function keyFor(mode,namespace,songId,fileId){
  if(!UUID.test(songId||'')||!UUID.test(fileId||''))throw invalid();
- return 'source/v1/'+mode+'/'+songId.toLowerCase()+'/'+fileId.toLowerCase();
+ return namespace+'/v1/'+mode+'/'+songId.toLowerCase()+'/'+fileId.toLowerCase();
 }
 
-function fileInfo(mode,record){
+function fileInfo(mode,namespace,record){
  if(!Number.isSafeInteger(record?.size)||record.size<1||record.size>maxSourceFileBytes)throw invalid();
  return {
-  key:keyFor(mode,record.songId,record.fileId),
+  key:keyFor(mode,namespace,record.songId,record.fileId),
   name:cleanSourceName(record.name),
   size:record.size,
  };
 }
 
-export function createMemberR2Storage(cfg,{client,sign=getSignedUrl}={}){
+export function createMemberR2Storage(cfg,{client,sign=getSignedUrl,namespace='source'}={}){
+ if(!['source','delivery'].includes(namespace))throw unavailable();
  const {mode,account,bucket,accessKeyId,secretAccessKey}=cfg;
  const s3=client||new S3Client({
   endpoint:'https://'+account+'.r2.cloudflarestorage.com',region:'auto',forcePathStyle:true,
@@ -53,7 +54,7 @@ export function createMemberR2Storage(cfg,{client,sign=getSignedUrl}={}){
   // Caller must first reserve this server-generated file ID and size against
   // the exact member and their unsubmitted draft, under a transaction lock.
   async presignUpload(record){
-   const {key,size}=fileInfo(mode,record);
+   const {key,size}=fileInfo(mode,namespace,record);
    const cmd=new PutObjectCommand({Bucket:bucket,Key:key,ContentLength:size,ContentType:'application/octet-stream',IfNoneMatch:'*'});
    const url=await sign(s3,cmd,{
     expiresIn:r2UploadTtlSeconds,
@@ -62,7 +63,7 @@ export function createMemberR2Storage(cfg,{client,sign=getSignedUrl}={}){
    return {url,headers:{'content-type':'application/octet-stream','if-none-match':'*'},expires_in:r2UploadTtlSeconds};
   },
   async verifiedSource(record){
-   const {key,name,size}=fileInfo(mode,record);
+   const {key,name,size}=fileInfo(mode,namespace,record);
    let head;
    try{head=await s3.send(new HeadObjectCommand({Bucket:bucket,Key:key}));}
    catch(e){if(e?.$metadata?.httpStatusCode===404)return null;throw unavailable();}
@@ -71,7 +72,7 @@ export function createMemberR2Storage(cfg,{client,sign=getSignedUrl}={}){
   },
   // Caller must authorize this exact snapshot against the queued project before signing.
   async presignSourceDownload(record,snapshot){
-   const {key,name,size}=fileInfo(mode,record);
+   const {key,name,size}=fileInfo(mode,namespace,record);
    if(snapshot?.key!==key||snapshot?.id!==record.fileId||snapshot?.size!==size||!/^"[a-f0-9]{32}"$/i.test(snapshot?.etag||''))throw invalid();
    const head=await this.verifiedSource(record);
    if(!head||head.etag!==snapshot.etag)throw invalid();

@@ -1,5 +1,5 @@
 const by=id=>document.getElementById(id);
-const billing='/api/member-song-billing',intake='/api/member-song-intake';
+const billing='/api/member-song-billing',intake='/api/member-song-intake',delivery='/api/member-song-delivery';
 const area=by('mix-workspace'),feedback=by('mix-feedback'),cache=new Map();
 const message=s=>{feedback.textContent=s||'';};
 const onlyTrusted=(raw,check)=>{
@@ -74,6 +74,34 @@ function draftEl(draft,provider){
  }));
  return li;
 }
+async function receiveMixFile(project,record){
+ const result=await request(delivery,{action:'download',project_id:project.id,file_id:record.id});
+ const u=onlyTrusted(result.url,u=>/^[a-f0-9]{32}\.r2\.cloudflarestorage\.com$/.test(u.hostname));
+ const etag=result.headers?.['if-match'];
+ if(typeof etag!=='string'||!/^"[a-f0-9]{32}"$/i.test(etag))throw new Error('The private download couldn’t be verified.');
+ const file=await fetch(u,{headers:{'if-match':etag},credentials:'omit',redirect:'error'});
+ if(!file.ok)throw new Error('The private download expired. Try again.');
+ const blob=await file.blob();
+ const local=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=local;a.download=record.name;a.hidden=true;document.body.append(a);a.click();a.remove();
+ window.setTimeout(()=>URL.revokeObjectURL(local),60000);
+}
+async function displayDeliveries(project,list){
+ const {files}=await request(delivery,{action:'files',project_id:project.id});
+ list.replaceChildren();
+ for(const file of files){
+  const row=document.createElement('div');row.className='draft-actions';
+  const label=document.createElement('span');label.textContent=file.name;row.append(label);
+  row.append(button('Download '+(file.stage==='mixing'?'mix':'master'),()=>receiveMixFile(project,file)));
+  if(file.stage==='mixing'&&file.state==='published')row.append(button('Approve this mix',async()=>{
+   if(!window.confirm('Approve this mix so Rashid can start mastering?'))return;
+   await request(delivery,{action:'approve_mix',project_id:project.id,file_id:file.id});
+   await displayDeliveries(project,list);message('Mix approved. It’s ready for mastering.');
+  }));
+  list.append(row);
+ }
+ if(!files.length)list.textContent='No files have been delivered yet.';
+}
 async function refresh(){
  let b;
  try{b=await request(billing);}catch(e){
@@ -103,6 +131,10 @@ async function refresh(){
  by('mix-projects').replaceChildren(...(result.projects||[]).map(p=>{
   const li=document.createElement('li');
   li.textContent=`${titles.get(p.song_id)||'Submitted song'} · Mix: ${p.mix_state||'pending'} · Master: ${p.master_state||'pending'}`;
+  if(['in_progress','complete'].includes(p.state)){
+   const files=document.createElement('div');
+   li.append(button('Review delivered files',()=>displayDeliveries(p,files)),files);
+  }
   return li;
  }));
 }

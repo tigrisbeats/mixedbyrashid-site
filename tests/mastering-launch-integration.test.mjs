@@ -31,10 +31,18 @@ test('all eighteen DSP combinations return a valid 24-bit WAV within the sample 
   }
 });
 
-import {resolveMasteringRuntime} from '../netlify/lib/mastering-config.mjs';
+import {resolveMasteringRuntime,sandboxDatabaseMatches} from '../netlify/lib/mastering-config.mjs';
 test('reuse of the existing test key is explicit and never applies in production',()=>{
  const testKey='sk_test_example'; const settings={MASTERING_USE_EXISTING_STRIPE_KEY:'true',STRIPE_TEST_SECRET_KEY:testKey};
  assert.equal(resolveMasteringRuntime({CONTEXT:'deploy-preview',...settings}).secretKey,testKey);
  assert.equal(resolveMasteringRuntime({CONTEXT:'production',...settings}).secretKey,'');
  assert.equal(resolveMasteringRuntime({CONTEXT:'deploy-preview',STRIPE_TEST_SECRET_KEY:testKey}).secretKey,'');
+});
+
+test('sandbox database guard accepts the intended endpoint and rejects an unrelated database',()=>{
+ const host='ep-preview.neon.tech';
+ assert.equal(sandboxDatabaseMatches('postgres://user@ep-preview.neon.tech/neondb',host),true);
+ assert.equal(sandboxDatabaseMatches('postgres://user@ep-preview-pooler.neon.tech/neondb',host),true);
+ assert.equal(sandboxDatabaseMatches('postgres://user@ep-production.neon.tech/neondb',host),false);
+ assert.equal(sandboxDatabaseMatches('postgres://user@ep-preview.neon.tech/neondb',''),false);
 });

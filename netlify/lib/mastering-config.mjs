@@ -22,6 +22,14 @@ export function resolveMasteringRuntime(values={}) {
     credit_checkout_available: Boolean(paid && creditPrice.startsWith('price_')),
   };
 }
+export function sandboxDatabaseMatches(connection, host) {
+  if (!host) return false;
+  try {
+    const value = new URL(connection).hostname;
+    const pool = host.replace(/^([^.]+)/, '$1-pooler');
+    return value === host || value === pool;
+  } catch { return false; }
+}
 export function masteringRuntimeConfig() {
   const values = {};
   for (const k of ['MASTERING_LAB_ENABLED','MASTERING_BILLING_ENABLED','MASTERING_USE_EXISTING_STRIPE_KEY','STRIPE_TEST_SECRET_KEY']) values[k] = Netlify.env.get(k);
@@ -31,6 +39,9 @@ export function masteringRuntimeConfig() {
       const k='MASTERING_'+mode+'_'+name;
       values[k]=Netlify.env.get(k);
     }
+  }
+  if (values.CONTEXT === 'deploy-preview' && !sandboxDatabaseMatches(Netlify.env.get('DATABASE_URL'), Netlify.env.get('MASTERING_TEST_DB_HOST'))) {
+    return resolveMasteringRuntime({});
   }
   return resolveMasteringRuntime(values);
 }

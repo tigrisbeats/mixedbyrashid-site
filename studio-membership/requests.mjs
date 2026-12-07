@@ -13,7 +13,9 @@ const notes={studio_requests_closed:'Studio requests aren’t open yet.',studio_
  outside_paid_term:'The session must end within your active paid period.',minimum_notice:'Choose a time at least 12 hours from now.',
  invalid_duration:'Choose a session between 2 and 4 hours.',crosses_local_day:'Keep the session within one Dallas calendar day.',
  daily_cap:'That would exceed 4 hours in one Dallas day.',weekly_day_cap:'That would exceed 3 Dallas studio days this week.',
- not_confirmed_ended:'Only an ended, confirmed session can be marked completed.'};
+ not_confirmed_ended:'Only an ended, confirmed session can be marked completed.',
+ not_cancelable:'Only an upcoming, verified booking can be canceled here.',
+ calendar_block_still_busy:'The original Busy block is still on the calendar. Remove it there first, then retry.'};
 function convertDallas(v){
  if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(v))return null;
  const possibilities=['-05:00','-06:00'].map(o=>new Date(v+o)).filter(x=>Number.isFinite(+x)&&(()=>{
@@ -46,6 +48,10 @@ function render(requests){
       button('Copy block title',async()=>{try{await navigator.clipboard.writeText(code.textContent);show('Block title copied.');}catch{show('Select and copy the title shown on the request.');}}),
       button('Verify block and approve',()=>act({action:'approve',requestId:r.id},'Request approved after calendar verification.')),
       button('Decline request',()=>act({action:'decline',requestId:r.id},'Request declined.')));
+   }
+   if(r.status==='confirmed'&&Date.parse(r.start)>Date.now()){
+    card.append(text('p','To cancel, remove the Busy block titled '+r.blockCode+' from the linked Studio calendar first.'),
+      button('Verify removal and cancel',()=>{if(window.confirm('Cancel this appointment and release its Studio time allowance?'))act({action:'cancel',requestId:r.id},'Appointment canceled and Studio time released.');}));
    }
    if(r.status==='confirmed'&&Date.parse(r.end)<=Date.now()){
     const label=text('label','I confirm this member session actually occurred.');

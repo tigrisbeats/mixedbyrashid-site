@@ -167,3 +167,38 @@ export function makeGoogleStudioRequestCodeLookup({calendarId,getAccessToken,fet
   }catch{return unavailable();}
  };
 }
+
+// For owner-approved cancellation, prove that the previously verified block is
+// canceled or no longer appears on the same accessible calendar. Uncertainty
+// must keep the reservation held. This code never writes to Google Calendar.
+export function makeGoogleStudioReleaseVerifier({calendarId,getAccessToken,fetchImpl=fetch}={}){
+ return async({provider,eventId,startsAt,endsAt}={})=>{
+  const a=time(startsAt),b=time(endsAt);
+  if(provider!=='google-calendar'||!calendarOk(calendarId)||!eventIdOk(eventId)||typeof getAccessToken!=='function'||
+   !Number.isFinite(a)||!Number.isFinite(b)||b<=a)return unavailable();
+  try{
+   const signal=AbortSignal.timeout(8000), token=await getAccessToken({signal});
+   if(typeof token!=='string'||!token.trim())return unavailable();
+   const base=CALENDAR_ORIGIN+'/calendar/v3/calendars/'+encodeURIComponent(calendarId)+'/events';
+   const direct=new URL(base+'/'+encodeURIComponent(eventId));direct.searchParams.set('fields','id,status');
+   const list=new URL(base);
+   for(const[k,v]of Object.entries({timeMin:iso(a-1800000),timeMax:iso(b+1800000),
+    singleEvents:'true',showDeleted:'true',maxResults:'2500',fields:'accessRole,nextPageToken,items(id,status)'}))list.searchParams.set(k,v);
+   const opts={method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/json'},redirect:'error',signal};
+   const [event,page]=await Promise.all([fetchImpl(direct,opts),fetchImpl(list,opts)]);
+   if(!page.ok)return unavailable();
+   const events=await page.json();
+   if(!['reader','writer','owner'].includes(events?.accessRole)||events.nextPageToken||!Array.isArray(events.items)||
+     events.items.some(e=>!eventIdOk(e?.id)||!['confirmed','tentative','cancelled'].includes(e.status)))return unavailable();
+   const hits=events.items.filter(e=>e.id===eventId);
+   if(hits.length>1)return unavailable();
+   if(hits.some(e=>e.status!=='cancelled'))return {kind:'still_busy'};
+   if(event.ok){
+    const e=await event.json();
+    if(e.id!==eventId)return unavailable();
+    if(e.status!=='cancelled')return ['confirmed','tentative'].includes(e.status)?{kind:'still_busy'}:unavailable();
+   }else if(![404,410].includes(event.status))return unavailable();
+   return {kind:'released',eventId};
+  }catch{return unavailable();}
+ };
+}

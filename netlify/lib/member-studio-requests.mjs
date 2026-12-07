@@ -112,3 +112,29 @@ export async function claimMemberStudioSong(db,{sessionId,songId,trusted}={}){
     return claim?entitlement:fail('no_song_entitlement');
   });
 }
+
+// Owner attests the operational cancellation by removing the prior Busy
+// block, then the server independently verifies the release. The slot and
+// weekly quota stay reserved unless that proof is definitive.
+export async function cancelMemberStudio(db,{requestId,trusted,verifyRelease}={}){
+ if(!authorizedOwner(trusted))return fail('owner_required');
+ if(!uuid(requestId))return fail('invalid_request_id');
+ if(typeof verifyRelease!=='function')return fail('studio_calendar_unavailable');
+ const now=trusted.now??new Date();
+ if(!Number.isFinite(+new Date(now)))return fail('invalid_time');
+ return db.begin(async sql=>{
+  await lockResource(sql);
+  const [row]=await sql`SELECT id,status,starts_at,ends_at,minutes,calendar_provider,calendar_event_id,calendar_verified_at,canceled_at
+   FROM member_studio_requests WHERE id=${requestId}::uuid FOR UPDATE`;
+  if(row?.status==='declined'&&row.canceled_at)return {ok:true,replayed:true,request:{...requestView(row),status:'canceled'}};
+  if(row?.status!=='confirmed'||!row.calendar_event_id||!row.calendar_verified_at||+new Date(row.starts_at)<=+new Date(now))return fail('not_cancelable');
+  let proof;
+  try{proof=await verifyRelease({eventId:row.calendar_event_id,provider:row.calendar_provider,startsAt:iso(row.starts_at),endsAt:iso(row.ends_at)});}
+  catch{return fail('studio_calendar_unavailable');}
+  if(proof?.kind==='still_busy')return fail('calendar_block_still_busy');
+  if(proof?.kind!=='released'||proof.eventId!==row.calendar_event_id)return fail('studio_calendar_unavailable');
+  const [saved]=await sql`UPDATE member_studio_requests SET status='declined',canceled_at=now(),canceled_by=${trusted.ownerId}
+   WHERE id=${requestId}::uuid AND status='confirmed' RETURNING id,status,starts_at,ends_at,minutes`;
+  return saved?{ok:true,request:{...requestView(saved),status:'canceled'}}:fail('not_cancelable');
+ });
+}

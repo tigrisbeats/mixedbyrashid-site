@@ -4,7 +4,8 @@ export function resolveMasteringRuntime(values={}) {
   const suffix = mode?.toUpperCase();
   const fromMode = (name) => String(values[suffix ? 'MASTERING_'+suffix+'_'+name : ''] || '').trim();
   const enabled = Boolean(mode && values.MASTERING_LAB_ENABLED === 'true');
-  const secretKey = fromMode('SECRET_KEY');
+  const existingTestKey = mode === 'test' && values.MASTERING_USE_EXISTING_STRIPE_KEY === 'true' ? String(values.STRIPE_TEST_SECRET_KEY || '').trim() : '';
+  const secretKey = fromMode('SECRET_KEY') || existingTestKey;
   const signingSecret = fromMode('SIGNING_SECRET');
   const memberPrice = fromMode('MEMBER_PRICE_ID');
   const creditPrice = fromMode('CREDIT_PRICE_ID');
@@ -23,7 +24,7 @@ export function resolveMasteringRuntime(values={}) {
 }
 export function masteringRuntimeConfig() {
   const values = {};
-  for (const k of ['MASTERING_LAB_ENABLED','MASTERING_BILLING_ENABLED']) values[k] = Netlify.env.get(k);
+  for (const k of ['MASTERING_LAB_ENABLED','MASTERING_BILLING_ENABLED','MASTERING_USE_EXISTING_STRIPE_KEY','STRIPE_TEST_SECRET_KEY']) values[k] = Netlify.env.get(k);
   values.CONTEXT = Netlify.env.get('CONTEXT') || Netlify.env.get('PORTAL_CONTEXT');
   for (const mode of ['LIVE','TEST']) {
     for (const name of ['SECRET_KEY','SIGNING_SECRET','MEMBER_PRICE_ID','CREDIT_PRICE_ID','PORTAL_CONFIG_ID']) {

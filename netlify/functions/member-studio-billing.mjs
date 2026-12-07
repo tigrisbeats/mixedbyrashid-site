@@ -25,7 +25,12 @@ export function createStudioBillingHandler({settings=studioBillingRuntime,verify
    const result=await createStudioBillingSession({db:db(c.mode),stripe:stripe(c.secretKey),c,user,action,origin:new URL(request.url).origin});
    return json(result.status||200,result.url?{url:result.url}:{error:result.error});
   }catch(e){
-   if(e.statusCode===401)return json(401,{error:'Sign in to access membership billing.'});
+   if(e.statusCode===401){
+    // A guest can learn whether enrollment is open, never a member's payment or booking state.
+    let enrollment=false;
+    if(request.method==='GET')try{enrollment=settings().salesAvailable===true;}catch{}
+    return json(401,{error:'Sign in to access membership billing.',enrollment_open:enrollment});
+   }
    if(e.statusCode===403)return json(403,{error:'Request origin is not allowed.'});
    console.error('studio-member-billing-unavailable',{code:e.code||'unknown'});
    return json(503,{error:'Could not open Studio billing right now.'});

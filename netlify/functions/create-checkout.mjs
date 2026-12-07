@@ -62,6 +62,7 @@ export function createCheckoutHandler({
           session_total_cents: String(hours * STUDIO_RATE_CENTS),
           deposit_cents: String(amountCents),
           deposit_policy: 'non_refundable',
+          deposit_rule: 'half_v1',
         });
         description = 'Non-refundable studio booking deposit. Applies toward the selected session total.';
         successPath = '/book?checkout=success&session_id={CHECKOUT_SESSION_ID}';

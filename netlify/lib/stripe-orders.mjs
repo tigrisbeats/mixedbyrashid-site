@@ -1,4 +1,5 @@
 import { getDb } from './db.mjs';
+import { studioDepositCents, STUDIO_RATE_CENTS } from './portal-rules.mjs';
 
 async function markCheckoutPaid(session, sql) {
   const email =
@@ -26,6 +27,14 @@ async function markCheckoutPaid(session, sql) {
   const sessionTotalCents = session.metadata?.session_total_cents
     ? Number(session.metadata.session_total_cents)
     : null;
+
+  if (service === 'studio' && session.metadata?.deposit_rule === 'half_v1') {
+    const expected = studioDepositCents(sessionHours);
+    if (session.amount_total !== expected || Number(session.metadata.deposit_cents) !== expected ||
+        sessionTotalCents !== sessionHours * STUDIO_RATE_CENTS) {
+      throw new Error('Studio deposit does not match the 50% checkout amount.');
+    }
+  }
 
   const includedRevisions = session.metadata?.included_revisions
     ? Number(session.metadata.included_revisions)

@@ -38,7 +38,7 @@
 <section class="hero shell">
 <div class="eyebrow">Dallas, Texas • Studio Booking</div>
 <h1>BOOK YOUR STUDIO SESSION.</h1>
-<p class="lede">Studio time is $60/hour with a 2-hour minimum. Choose your session length first. Your non-refundable deposit is 25% of the session total, with a $60 minimum.</p>
+<p class="lede">Studio time is $60/hour with a 2-hour minimum. Choose your session length first. Your non-refundable deposit is 50% of the session total.</p>
 </section>
 
 <section class="section shell">
@@ -78,7 +78,7 @@
       <div class="price-row"><span>Rate</span><strong>$60/hour</strong></div>
       <div class="price-row"><span>Hours</span><strong id="hours-out">2</strong></div>
       <div class="price-row total"><span>Session total</span><strong id="total-out">$120</strong></div>
-      <div class="price-row deposit"><span>Deposit due now</span><strong id="deposit-out">$60</strong></div>
+      <div class="price-row deposit"><span id="deposit-label">Deposit due now</span><strong id="deposit-out">$60</strong></div>
       <div class="price-row"><span>Balance due at session</span><strong id="balance-out">$60</strong></div>
     </div>
   </div>
@@ -120,13 +120,15 @@
 
   function depositCents(h){
     const total = h * 6000;
-    return Math.max(6000, Math.round(total * 0.25));
+    return Math.round(total / 2);
   }
 
-  function render(){
+  function render(paidCents = null){
     const h = Number(hours.value);
     const total = h * 6000;
-    const deposit = depositCents(h);
+    const alreadyPaid = Number.isSafeInteger(paidCents);
+    const deposit = alreadyPaid ? paidCents : depositCents(h);
+    document.getElementById('deposit-label').textContent = alreadyPaid ? 'Deposit paid' : 'Deposit due now';
     document.getElementById('hours-out').textContent = h;
     document.getElementById('total-out').textContent = money(total);
     document.getElementById('deposit-out').textContent = money(deposit);
@@ -158,7 +160,7 @@
     };
   }
 
-  hours.addEventListener('change', render);
+  hours.addEventListener('change', () => render());
 
   checkout.addEventListener('click', async () => {
     if (!email.reportValidity()) return;
@@ -187,10 +189,10 @@
 
   const query = new URLSearchParams(location.search);
   const recheck = document.getElementById('recheck-deposit');
-  function openSchedule(paidHours){
+  function openSchedule(paidHours, paidCents){
     hours.value = String(paidHours);
     hours.disabled = true;
-    render();
+    render(paidCents);
     const scheduling = schedulerFor(paidHours);
     scheduleLink.href = scheduling.url;
     scheduleLink.textContent = scheduling.label;
@@ -218,7 +220,7 @@
         if (response.status === 400) break;
         if (response.ok) {
           const data = await response.json();
-          if (data.paid) { openSchedule(data.hours); return; }
+          if (data.paid) { openSchedule(data.hours, data.deposit_paid_cents); return; }
         }
       } catch {}
       if (attempt < 5) await new Promise(resolve => setTimeout(resolve, 2000));

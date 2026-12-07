@@ -66,7 +66,7 @@ test('checkout calculates the approved charges and paid-order details on the ser
     [{service:'mixing',quantity:3,email:'artist@example.test',amount:1},15000,'2'],
     [{service:'mastering',quantity:2,email:'artist@example.test',amount:1},4000,'1'],
     [{service:'studio',hours:2,amount:1},6000,undefined],
-    [{service:'studio',hours:12,amount:1},18000,undefined],
+    [{service:'studio',hours:12,amount:1},36000,undefined],
   ]) {
     const {handler,calls} = setup();
     const response = await handler(request(body));

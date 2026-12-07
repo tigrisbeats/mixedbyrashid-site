@@ -11,7 +11,7 @@ export function studioDepositCents(hours) {
     throw new Error(`Studio hours must be an integer from ${MIN_STUDIO_HOURS} to ${MAX_AUTO_STUDIO_HOURS}.`);
   }
   const sessionTotal = h * STUDIO_RATE_CENTS;
-  return Math.max(MIN_STUDIO_DEPOSIT_CENTS, Math.round(sessionTotal * 0.25));
+  return Math.round(sessionTotal / 2);
 }
 
 export function servicePriceCents(service, quantity = 1) {
@@ -29,4 +29,15 @@ export function assertUploadAllowed({ fileSize, currentProjectBytes }) {
   if (size > MAX_FILE_BYTES) throw new Error('File exceeds the 5 GB per-file limit.');
   if (current + size > MAX_ORDER_BYTES) throw new Error('Project exceeds the 25 GB total upload limit.');
   return true;
+}
+
+
+// Existing paid bookings keep the amount agreed for their signed Checkout
+// Session. Only the historical 25%-with-minimum amount is grandfathered.
+export function studioDepositPaid(hours, paidCents) {
+  if (!Number.isInteger(hours) || hours < MIN_STUDIO_HOURS || hours > MAX_AUTO_STUDIO_HOURS ||
+      !Number.isSafeInteger(paidCents)) return false;
+  const total = hours * STUDIO_RATE_CENTS;
+  const legacy = Math.max(MIN_STUDIO_DEPOSIT_CENTS, Math.round(total / 4));
+  return paidCents <= total && (paidCents >= studioDepositCents(hours) || paidCents === legacy);
 }

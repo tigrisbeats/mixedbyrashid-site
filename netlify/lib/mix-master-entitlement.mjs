@@ -74,9 +74,8 @@ export async function mixMasterAllowance(q,mode,userId){
 // This is server-side only. canonicalSongId MUST be supplied by a trusted
 // intake path for a song owned by the authenticated caller; never expose it
 // as a free-form client property or use audio filenames as identifiers.
-export async function claimMixMasterPair(db,{mode,userId,canonicalSongId,requestId}){
+export async function claimMixMasterPairInTransaction(q,{mode,userId,canonicalSongId,requestId}){
  if (!validUUID.test(requestId||'')||!validUUID.test(canonicalSongId||''))return {allowed:false,reason:'invalid_request'};
- return db.begin(async q=>{
    const [owner]=await q`SELECT user_id FROM quick_master_accounts WHERE mode=${mode} AND user_id=${userId} FOR UPDATE`;
    if(!owner)return {allowed:false,reason:'membership_required'};
    const [previous]=await q`SELECT id,cycle_id,canonical_song_id FROM mix_master_song_claims
@@ -93,5 +92,8 @@ export async function claimMixMasterPair(db,{mode,userId,canonicalSongId,request
    const [claim]=await q`INSERT INTO mix_master_song_claims (cycle_id,mode,user_id,client_request_id,canonical_song_id)
       VALUES (${allowance.id},${mode},${userId},${requestId},${canonicalSongId}) RETURNING id`;
    return {allowed:true,claimId:claim.id,cycleId:allowance.id,remaining:allowance.remaining-1,replay:false};
- });
+}
+
+export function claimMixMasterPair(db,input){
+ return db.begin(q=>claimMixMasterPairInTransaction(q,input));
 }

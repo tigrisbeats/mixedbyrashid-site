@@ -55,3 +55,10 @@ test('tax-inclusive checkout remains disabled pending confirmed registration and
   assert.equal(ready.tax_enabled,true);
   assert.equal(ready.checkout_available,true);
 });
+
+test('production checkout stays off until live tax treatment is resolved',()=>{
+ const config={CONTEXT:'production',MASTERING_LAB_ENABLED:'true',MASTERING_BILLING_ENABLED:'true',MASTERING_LIVE_SECRET_KEY:'sk_live_fixture',MASTERING_LIVE_SIGNING_SECRET:'whsec_fixture',MASTERING_LIVE_MEMBER_PRICE_ID:'price_live',MASTERING_LIVE_CREDIT_PRICE_ID:'price_credit',MASTERING_LIVE_PORTAL_CONFIG_ID:'bpc_fixture'};
+ assert.equal(resolveMasteringRuntime(config).checkout_available,false);
+ assert.equal(resolveMasteringRuntime(config).webhook_enabled,true);
+ assert.equal(resolveMasteringRuntime({...config,MASTERING_LIVE_TAX_TREATMENT_RESOLVED:'true'}).checkout_available,true);
+});

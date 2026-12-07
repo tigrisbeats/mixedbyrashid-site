@@ -19,3 +19,5 @@ Only enable Mastering Lab checkout on production after the test checklist passes
 ## Tax-inclusive Quick Master prices
 
 No tax setting is enabled by default. Confirm which offers are taxable with the applicable authority and confirm the actual seller registration before enabling Stripe Tax. For each taxable offer, use an independently verified Stripe product tax code and an inclusive USD price so the advertised gross totals stay $10 and $20. For Quick Master’s separate Checkout integration, require `MASTERING_TAX_INCLUSIVE_ENABLED`, confirmed registration, both verified product codes, actual Stripe tax-inclusive prices, and a sandbox checkout with a Texas address that confirms receipt tax treatment and unchanged gross totals. Do not change Stripe account-wide defaults or legacy services. Do not label transactions exempt without verified eligibility.
+
+Set `MASTERING_LIVE_TAX_TREATMENT_RESOLVED=true` only after the production treatment is verified and documented. The gate does not disable signed webhooks, existing entitlements, or cancellation.

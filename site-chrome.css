@@ -27,3 +27,12 @@ body .next-action p,body .next-action .status-label{color:#38291d}
 @media(max-width:420px){.site-header .site-nav{column-gap:.05rem}.site-header .site-nav a{font-size:.8rem;padding:0 .37rem}}
 .site-skip{position:absolute;left:1rem;top:.5rem;z-index:5;transform:translateY(-150%);padding:.5rem;color:#14100c;background:var(--site-gold)}
 .site-skip:focus{transform:none}
+
+body.site-home .site-header{
+  position:sticky;top:0;z-index:20;
+  background:#151211;box-shadow:0 .45rem 1rem #10101170;
+}
+.site-header .site-nav a[aria-current=location]{color:var(--site-paper);border-color:var(--site-gold)}
+.site-home main section[id]{scroll-margin-top:var(--site-anchor-offset,128px)}
+@media(max-width:450px){.site-home main section[id]{scroll-margin-top:var(--site-anchor-offset,210px)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

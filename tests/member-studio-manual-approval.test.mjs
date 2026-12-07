@@ -6,7 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 import {approveManualMemberStudio} from '../netlify/lib/member-studio-manual-approval.mjs';
 import {requestMemberStudio} from '../netlify/lib/member-studio-requests.mjs';
 const sqlLoader=(p)=>readFile(new URL(p,import.meta.url),'utf8');
-const base=await sqlLoader('../../mixedbyrashid-studio-requests/db/009_member_studio_requests.sql');
+const base=await sqlLoader('../db/010_member_studio_requests.sql');
 const migration=await sqlLoader('../db/014_member_studio_calendar_proof.sql');
 const now='2026-08-01T15:00:00Z',start='2026-08-03T15:00:00Z',end='2026-08-03T17:00:00Z';
 const term={id:'studio-term',memberId:'member-a',tier:'studio',startsAt:'2026-07-15T00:00:00Z',endsAt:'2026-08-15T00:00:00Z',active:true,paid:true};

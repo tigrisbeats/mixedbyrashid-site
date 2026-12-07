@@ -9,10 +9,16 @@
 <style>
 .review-grid{display:grid;grid-template-columns:1.4fr .8fr;gap:16px}.review-player{display:grid;gap:14px}.ab-switch{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ab-side{border:1px solid var(--line);border-radius:18px;padding:16px;background:#0d0d11}.ab-side.active{border-color:#fff}.ab-side label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:#92929d;font-weight:900;margin-bottom:8px}.ab-side select,.note-input{width:100%;background:#111117;border:1px solid var(--line);color:#fff;border-radius:12px;padding:11px}.ab-side audio{width:100%;margin-top:12px}.review-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.review-toolbar .btn{min-height:42px}.review-status{color:var(--muted);font-size:13px}.note-compose{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:center}.time-pill{border:1px solid var(--line);background:#0d0d11;border-radius:12px;padding:11px;text-align:center;font-variant-numeric:tabular-nums}.version-list,.note-list{display:grid;gap:9px}.version-row,.note-row{border:1px solid var(--line);border-radius:14px;padding:12px;background:#0d0d11}.version-row strong,.note-row strong{display:block}.version-row small,.note-row small{color:var(--muted)}.note-row .timecode{display:inline-block;margin-right:8px;color:#fff;font-weight:900}.approval-box{border:1px solid rgba(142,240,176,.35);background:rgba(142,240,176,.07);border-radius:18px;padding:18px}.approval-box.approved{background:rgba(142,240,176,.14)}@media(max-width:900px){.review-grid{grid-template-columns:1fr}}@media(max-width:650px){.note-compose{grid-template-columns:1fr}.ab-switch{grid-template-columns:1fr}}
 </style>
+<link rel="stylesheet" href="/site-chrome.css">
 </head>
 <body class="portal-page">
-<nav class="portal-nav"><div class="shell nav-inner"><a class="brand" href="index.html">Mixed<span>By</span>Rashid</a><a class="btn secondary" href="client-dashboard.html">Project Dashboard</a></div></nav>
-<main class="shell portal-main">
+<a class="site-skip" href="#main-content">Skip to content</a>
+<header class="site-header site-shell">
+<div class="site-header-top"><a class="site-brand" href="/" aria-label="MixedByRashid home">MIXED<span>BY</span>RASHID</a><a class="site-book" href="/book">Book Studio</a></div>
+<nav class="site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/#services">Services</a><a href="/mastering-lab/">Mastering Lab</a><a href="/memberships/">Memberships</a><a href="/beats">Beat Store</a><a href="/#credits">Credits</a><a href="/#testimonials">Reviews</a><a href="/#process">How it works</a><a href="/#faq">FAQ</a><a href="/policies">Policies</a><a href="/#contact">Contact</a><a href="/client">Client Portal</a></nav>
+<div class="portal-actions"><a class="btn secondary" href="/client">Project Dashboard</a></div>
+</header>
+<main class="shell portal-main" id="main-content">
   <header class="portal-header">
     <div><div class="eyebrow">Client Review</div><h1>Hear the difference.</h1><p>A is the client's rough mix. B is the current MixedByRashid version. Leave notes at exact timestamps, compare versions, then approve when the mix is right.</p></div>
     <div class="portal-actions"><span class="chip" id="modeChip">Review open</span><span class="chip success" id="levelChip">Level match on</span></div>

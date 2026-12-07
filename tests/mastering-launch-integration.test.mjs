@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {portalLoginDestination} from '../netlify/functions/portal-login.mjs';
+import {presets,masteringSettings,finish,measure,db,wav,audioInfo} from '../mastering-lab/dsp.mjs';
+
+const read=(file)=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
+test('portal login returns to the Lab or existing portal, never an external destination',()=>{
+  assert.equal(portalLoginDestination('/mastering-lab/'),'/mastering-lab/');
+  assert.equal(portalLoginDestination('/admin?tab=projects'),'/admin?tab=projects');
+  for (const path of ['https://example.invalid','//example.invalid','/\\example.invalid','/\t/example.invalid','/something-else','']) assert.equal(portalLoginDestination(path),'/client');
+  assert.match(read('client-dashboard.html'),/href="\/mastering-lab\/"/);
+});
+test('homepage and Lab preserve the separate personal mastering order and disclose prices',()=>{
+  const home=read('index.html'), lab=read('mastering-lab/index.html');
+  assert.match(home,/href="\/mastering-lab\/"/);
+  assert.match(lab,/href="\/order\?service=mastering"/);
+  assert.match(lab,/renews automatically until canceled/i);
+  assert.match(lab,/Buy 1 Quick Master for \$10/);
+  assert.match(lab,/name="preset"/);
+  assert.match(lab,/\.mp3,audio\/wav/);
+});
+test('all eighteen DSP combinations return a valid 24-bit WAV within the sample ceiling',()=>{
+  assert.equal(Object.keys(presets).length,6);
+  const rate=44100, left=Float32Array.from({length:4096},(_,i)=>.42*Math.sin(i/7)+(i%2027===0?.35:0));
+  for (const preset of Object.keys(presets)) for(const strength of ['light','standard','strong']){
+    const output=finish([left],rate,masteringSettings(preset,strength)), result=wav(output,rate);
+    assert(db(measure(output).peak)<-1.19);
+    assert.equal(new DataView(result).getUint16(34,true),24);
+    assert.deepEqual(audioInfo(result),{rate,channels:1});
+  }
+});

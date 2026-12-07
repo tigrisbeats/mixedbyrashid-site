@@ -7,6 +7,14 @@ function redirect(location, status = 303) {
   });
 }
 
+export function portalLoginDestination(next) {
+  const fallback = '/client';
+  if (typeof next !== 'string' || !next.startsWith('/') || next.startsWith('//') || /[\\\x00-\x20]/.test(next)) return fallback;
+  const url = new URL(next, 'https://mixedbyrashid.invalid');
+  if (url.origin !== 'https://mixedbyrashid.invalid' || !['/client','/client-dashboard.html','/admin','/admin-dashboard.html','/mastering-lab','/mastering-lab/'].includes(url.pathname)) return fallback;
+  return url.pathname + url.search + url.hash;
+}
+
 export default async (request) => {
   if (request.method !== 'POST') return redirect('/login?error=method', 303);
 
@@ -21,8 +29,7 @@ export default async (request) => {
 
     await login(email, password);
 
-    const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/client';
-    return redirect(safeNext);
+    return redirect(portalLoginDestination(next));
   } catch (error) {
     const message = String(error?.message || '');
     console.error('portal-login', message || error);

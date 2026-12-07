@@ -49,7 +49,12 @@
 <li>Each included song gets 1 personal mix and 1 personal master.</li>
 <li>Studio time is separate. Standalone mixing is $50/song; mastering is $20/song.</li>
 </ul>
-<p class="unavailable" aria-label="Enrollment status">Enrollment not open</p>
+<p id="mix-enrollment" class="unavailable" aria-label="Enrollment status">Enrollment not open</p>
+<div id="mix-controls" class="mix-controls" hidden>
+<button id="mix-join" class="cta" type="button" hidden>Join for $100/month</button>
+<button id="mix-manage" class="cta" type="button" hidden>Manage billing</button>
+<a id="mix-signin" class="cta" href="/login?next=%2Fmemberships%2F" hidden>Sign in to join Mix + Master</a>
+</div>
 </article>
 <article class="plan" aria-labelledby="studio-title">
 <p class="eyebrow">BOOK STUDIO TIME</p><h2 id="studio-title">Studio</h2>
@@ -70,6 +75,20 @@
 <p id="studio-feedback" role="status" aria-live="polite" hidden></p>
 </article>
 </section>
+<section id="mix-workspace" class="plan member-area" aria-labelledby="mix-workspace-title" hidden>
+<p class="eyebrow">YOUR MIX + MASTER PROJECTS</p>
+<h2 id="mix-workspace-title">Send a song to Rashid</h2>
+<p id="mix-allowance"></p>
+<form id="mix-draft-form">
+<label for="mix-song-title">Song title</label>
+<input id="mix-song-title" maxlength="100" required>
+<button class="cta" type="submit">Start a song draft</button>
+</form>
+<ul id="mix-drafts" class="project-list"></ul>
+<h3>Submitted projects</h3>
+<ul id="mix-projects" class="project-list"></ul>
+</section>
+<p id="mix-feedback" role="status" aria-live="polite"></p>
 <aside aria-label="Membership billing and standalone pricing" class="details">
 <h2>Keep it flexible</h2>
 <p>Paid memberships are monthly and renew automatically until canceled. The $10 Quick Master export is a one-time purchase, not a subscription. Quick Master access is listed under the Mastering Lab plan; it’s not promised with the other two tiers.</p>
@@ -77,4 +96,4 @@
 </aside>
 </main>
 <footer class="shell">MixedByRashid · Dallas, Texas</footer>
-<script type="module" src="./plans.mjs"></script><script type="module" src="./studio-billing.mjs"></script></body></html>
+<script type="module" src="./plans.mjs"></script><script type="module" src="./studio-billing.mjs"></script><script type="module" src="./mix-portal.mjs"></script></body></html>

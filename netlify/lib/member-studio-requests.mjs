@@ -16,7 +16,7 @@ const lockResource=sql=>sql`select id from member_studio_resource where id=1 for
 
 // Caller must construct trusted from authenticated Identity + reconciled server-side paid term.
 // The request body is only used for start/end/retry key. Never pass body as trusted.
-export async function requestMemberStudio(db,{input,trusted}={}){
+export async function requestMemberStudio(db,{input,trusted,checkSharedCalendar}={}){
   if(!eligible(trusted))return fail('active_paid_studio_term_required');
   if(!uuid(input?.requestKey))return fail('invalid_request_key');
   const now=trusted.now??new Date();
@@ -33,6 +33,12 @@ export async function requestMemberStudio(db,{input,trusted}={}){
       where member_id=${trusted.memberId} and request_key=${input.requestKey}::uuid`;
     if(prior)return +new Date(prior.starts_at)===start&&+new Date(prior.ends_at)===end
       ? {ok:true,replayed:true,request:requestView(prior)}:fail('request_key_conflict');
+    // The shared reader is mandatory. It mitigates, but cannot atomically exclude cross-channel booking races.
+    if(typeof checkSharedCalendar!=='function')return fail('studio_calendar_unavailable');
+    let snapshot;
+    try{snapshot=await checkSharedCalendar({start:input.start,end:input.end});}catch{return fail('studio_calendar_unavailable');}
+    if(snapshot?.kind==='busy')return fail('studio_conflict');
+    if(snapshot?.kind!=='no_conflict_seen')return fail('studio_calendar_unavailable');
     // Include previous/following Dallas day via timestamps: buffers can cross midnight.
     const venues=await sql`
       select starts_at,ends_at,status from member_studio_requests

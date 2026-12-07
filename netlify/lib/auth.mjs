@@ -1,4 +1,5 @@
 import { getUser, verifyRequestOrigin } from '@netlify/identity';
+import { isWebsiteOwner } from './owner-workspace-access.mjs';
 
 export function verifyPortalMutation(request) {
   try { verifyRequestOrigin(request); }
@@ -21,6 +22,7 @@ export async function portalUser() {
 
 // Admin access is supplied by Netlify runtime environment allowlists.
 export function isPortalAdmin(user) {
+  if (isWebsiteOwner(user)) return true;
   if (Array.isArray(user?.roles) && user.roles.includes('admin')) return true;
 
   const allowedIds = String(Netlify.env.get('ADMIN_USER_IDS') || '')

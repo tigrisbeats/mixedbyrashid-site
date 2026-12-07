@@ -5,4 +5,8 @@
 </header>
 <main id="content" class="shell"><section class="intro"><p class="eyebrow">STUDIO OWNER</p><h1>Member work queue</h1><p>Get source audio, mark a stage started, and send finished files to the member’s private project.</p></section>
 <p id="work-status" role="status" aria-live="polite">Checking access…</p><a class="cta" id="work-login" href="/login?next=%2Fmember-work%2F" hidden>Sign in</a>
-<ul id="work-projects" class="project-list"></ul></main><script type="module" src="./work.mjs"></script></body></html>
+<div id="work-filters" class="draft-actions" hidden aria-label="Work queue view">
+<button id="work-active" class="cta" type="button" aria-pressed="true">Active songs</button>
+<button id="work-history" class="cta" type="button" aria-pressed="false">Completed songs</button>
+</div>
+<ul id="work-projects" class="project-list"></ul><button id="work-more" class="cta" type="button" hidden>Load more songs</button></main><script type="module" src="./work.mjs"></script></body></html>

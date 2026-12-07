@@ -66,6 +66,14 @@ test('queue safely signs only the owned project manifest and pins R2 GET to conf
   const cap=await download(a.pid,a.file);assert.equal(cap.status,200);assert.deepEqual(await cap.json(),{file_id:a.file,url:'https://r2.example.test/short-lived',headers:{'if-match':a.f.etag},expires_in:120});
   actualEtag='"a23456789abcdef0123456789abcdef0"';
   assert.equal((await download(a.pid,a.file)).status,422);assert.equal(signed,1);
+  await engine.query("UPDATE mix_master_member_projects SET state='complete' WHERE id=$1",[b.pid]);
+  const archive=await route(new Request(url+'?view=history'));
+  assert.equal(archive.status,200);
+  const archived=await archive.json();assert.equal(archived.next_offset,null);
+  assert.deepEqual(archived.projects.map(p=>p.id),[b.pid]);
+  assert.equal(archived.projects[0].sources.length,1);
+  assert.deepEqual((await (await route(new Request(url+'?view=history&offset=1'))).json()).projects,[]);
+  assert.equal((await route(new Request(url+'?view=history&offset=-1'))).status,400);
   await engine.query("INSERT INTO quick_master_subscription_holds(mode,stripe_subscription_id,reason,event_id) VALUES('test',$1,'charge.dispute.created','evt_fake')",[a.sid]);
   assert.equal((await download(a.pid,a.file)).status,409);assert.equal(heads,2);
   const held=(await (await route(get())).json()).projects.find(p=>p.id===a.pid);

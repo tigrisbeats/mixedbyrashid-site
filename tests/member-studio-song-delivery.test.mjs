@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
+import postgres from 'postgres';
+import {DeleteObjectCommand,S3Client} from '@aws-sdk/client-s3';
+import {createMemberR2Storage,r2Config} from '../netlify/lib/member-r2-storage.mjs';
+import {sandboxDatabaseMatches} from '../netlify/lib/mastering-config.mjs';
 import {createMemberStudioRequestsHandler} from '../netlify/functions/member-studio-requests.mjs';
 import {createStudioSongsHandler} from '../netlify/functions/member-studio-songs.mjs';
 import {requestMemberStudio} from '../netlify/lib/member-studio-requests.mjs';
@@ -18,6 +22,9 @@ test('Studio member lifecycle rejects conflicts, then delivers exactly one verif
  // Studio request list also supports a direct query, as it does with postgres.js.
  const query=async(p,...v)=>(await pg.query(p.reduce((a,b,i)=>a+(i?'$'+i:'')+b,''),v)).rows;
  const dbFn=Object.assign(query,db);
+ await exercise(dbFn,{mock:true});
+});
+async function exercise(dbFn,{actualStorage,uploadActual,assertActualDownload,mock=false}={}){
  const start='2026-08-03T15:00:00.000Z',end='2026-08-03T17:00:00.000Z',buffered='2026-08-03T17:30:00.000Z',now='2026-08-01T15:00:00.000Z';
  const slot={action:'request',start,end,requestKey:randomUUID()};
  const occupancy={id:'retail-test',status:'confirmed',start:{dateTime:start},end:{dateTime:end}};
@@ -38,7 +45,7 @@ test('Studio member lifecycle rejects conflicts, then delivers exactly one verif
   approve:(db,a)=>approveManualMemberStudio(db,{...a,trusted:{...a.trusted,now}})});
  const store=new Map();
  const key=f=>f.songId+'/'+f.fileId;
- const storage={presignUpload:async f=>({url:'https://sandbox.example.test/'+key(f),headers:{'if-none-match':'*'}}),
+ const storage=actualStorage??{presignUpload:async f=>({url:'https://sandbox.example.test/'+key(f),headers:{'if-none-match':'*'}}),
   verifiedSource:async f=>store.get(key(f))||null,
   presignSourceDownload:async(f,s)=>({url:'https://sandbox.example.test/'+key(f),headers:{'if-match':s.etag}})};
  const songs=createStudioSongsHandler({configFromRuntime:()=>config,user,origin,db:()=>dbFn,storage:()=>storage});
@@ -80,7 +87,9 @@ test('Studio member lifecycle rejects conflicts, then delivers exactly one verif
   const [code,res]=await call(songs,reserve,{as:'owner'});assert.equal(code,200);assert.ok(res.fileId);
   const publication={action:'publish',workId:work.id,fileId:res.fileId};
   assert.equal((await call(songs,publication,{as:'owner'}))[0],422);
-  store.set(work.id+'/'+res.fileId,{etag:'valid-'+res.fileId,bytes:Buffer.alloc(204,23)});
+  const bytes=Buffer.alloc(204,23);
+  if(mock)store.set(work.id+'/'+res.fileId,{etag:'valid-'+res.fileId,bytes});
+  else await uploadActual(res,work.id,bytes);
   assert.equal((await call(songs,publication,{as:'owner'}))[0],200);
   assert.equal((await call(songs,reserve,{as:'owner'}))[1].published,true);
   return res.fileId;
@@ -92,9 +101,69 @@ test('Studio member lifecycle rejects conflicts, then delivers exactly one verif
  const master=await put('master');
  assert.equal((await call(songs,makeReserve('master'),{as:'owner'}))[0],409);
  const [download,link]=await call(songs,{action:'download',workId:work.id,fileId:master});
- assert.equal(download,200);assert.equal(link.headers['if-match'],'valid-'+master);
+ assert.equal(download,200);
+ if(mock)assert.equal(link.headers['if-match'],'valid-'+master);
+ else await assertActualDownload(link,Buffer.alloc(204,23));
  assert.equal((await call(songs,{action:'download',workId:work.id,fileId:master},{as:'unrelated'}))[0],404);
- store.set(work.id+'/'+master,{etag:'changed'});
- assert.equal((await call(songs,{action:'download',workId:work.id,fileId:master}))[0],409);
- assert.equal((await pg.query('SELECT count(*)::int total FROM member_studio_song_claims')).rows[0].total,1);
+ if(mock){
+  store.set(work.id+'/'+master,{etag:'changed'});
+  assert.equal((await call(songs,{action:'download',workId:work.id,fileId:master}))[0],409);
+ }
+ const [row]=await dbFn`SELECT count(*)::int total FROM member_studio_song_claims WHERE session_id=${sessionId}`;
+ assert.equal(row.total,1);
+}
+const hosted=process.env.STUDIO_HOSTED_QA==='1';
+test('Hosted private rehearsal uses sandbox Neon and Cloudflare R2 without keeping any test rows or objects',{skip:!hosted,timeout:70_000},async()=>{
+ if(process.env.CONTEXT!=='deploy-preview'||process.env.DEPLOY_PRIME_URL!=='https://deploy-preview-35--mixedbyrashid.netlify.app')
+  throw new Error('This verification only runs in the approved Preview 35.');
+ const url=process.env.MASTERING_TEST_DATABASE_URL, host=process.env.MASTERING_TEST_DB_HOST;
+ if(!sandboxDatabaseMatches(url,host)||sandboxDatabaseMatches(process.env.DATABASE_URL,host))
+  throw new Error('The dedicated preview database was not verified.');
+ const r2=r2Config('test',key=>process.env[key]);
+ const client=new S3Client({
+  endpoint:'https://'+r2.account+'.r2.cloudflarestorage.com',region:'auto',forcePathStyle:true,
+  credentials:{accessKeyId:r2.accessKeyId,secretAccessKey:r2.secretAccessKey},requestChecksumCalculation:'WHEN_REQUIRED',responseChecksumValidation:'WHEN_REQUIRED',
+ });
+ const actualStorage=createMemberR2Storage(r2,{client,namespace:'studio-delivery'});
+ const created=new Set();
+ const sql=postgres(url,{max:1,idle_timeout:10,ssl:'require',connect_timeout:10,prepare:false});
+ const expectedRollback=new Error('Success. Roll back all synthetic rows.');
+ let passed=false;
+ try{
+  await sql.begin(async tr=>{
+   await tr`SET LOCAL statement_timeout='30s'`;
+   const db=Object.assign((p,...v)=>tr(p,...v),{begin:fn=>tr.savepoint(fn)});
+   await exercise(db,{actualStorage,
+    uploadActual:async(res,workId,bytes)=>{
+     const filename='studio-delivery/v1/test/'+workId+'/'+res.fileId;
+     if(!/^studio-delivery\/v1\/test\/[a-f0-9-]{36}\/[a-f0-9-]{36}$/.test(filename))throw new Error('Unsafe object test key.');
+     created.add(filename);
+     const r=await fetch(res.url,{method:'PUT',headers:res.headers,body:bytes,signal:AbortSignal.timeout(12000),redirect:'error'});
+     assert.equal(r.ok,true,'sandbox signed PUT');
+     const duplicate=await fetch(res.url,{method:'PUT',headers:res.headers,body:bytes,signal:AbortSignal.timeout(12000),redirect:'error'});
+     assert.equal(duplicate.status,412,'sandbox signed PUT cannot overwrite');
+    },
+    assertActualDownload:async(link,bytes)=>{
+     const r=await fetch(link.url,{headers:link.headers,signal:AbortSignal.timeout(12000),redirect:'error'});
+     assert.equal(r.ok,true,'sandbox conditional signed GET');
+     assert.deepEqual(Buffer.from(await r.arrayBuffer()),bytes,'sandbox byte-exact download');
+    },
+   });
+   throw expectedRollback;
+  });
+ }catch(e){
+  if(e!==expectedRollback){
+   // Do not print responses, URLs, SQL parms, or provider errors from a public build.
+   if(e.code==='ERR_ASSERTION'&&typeof e.message==='string'&&/^sandbox (?:conditional|signed|byte)/.test(e.message))throw new Error('A private sandbox storage check failed.');
+   throw new Error('Hosted Studio verification did not pass. Code: '+(typeof e.code==='string'&&/^[A-Z0-9_]{1,30}$/.test(e.code)?e.code:'UNCLASSIFIED')+'.');
+  }
+  passed=true;
+ }finally{
+  try{
+   for(const Key of created)await client.send(new DeleteObjectCommand({Bucket:r2.bucket,Key}),{abortSignal:AbortSignal.timeout(8000)});
+  }catch{throw new Error('A synthetic preview audio object needs manual cleanup.');}
+  finally{client.destroy();await sql.end({timeout:5});}
+ }
+ assert.equal(passed,true,'Synthetic fixture completed and was rolled back.');
+ console.log('MBR_STUDIO_HOSTED_REHEARSAL PASS_SANDBOX_DB_R2_ROLLED_BACK');
 });

@@ -1,0 +1,36 @@
+import {portalUser,verifyPortalMutation} from '../lib/auth.mjs';
+import {masteringDb} from '../lib/mastering-db.mjs';
+import {masteringStripe} from '../lib/mastering-billing.mjs';
+import {memberSongBillingRuntime} from '../lib/member-song-billing-config.mjs';
+import {readMemberBillingState,createBundleBillingSession} from '../lib/member-song-billing.mjs';
+const json=(status,body)=>Response.json(body,{status,headers:{'cache-control':'no-store'}});
+
+export function createMemberSongBillingHandler({settings=memberSongBillingRuntime,verify=verifyPortalMutation,authenticate=portalUser,db=masteringDb,stripe=masteringStripe}={}){
+ return async request=>{
+  if(!['GET','POST'].includes(request.method))return json(405,{error:'Method not allowed.'});
+  try{
+   if(request.method==='POST')verify(request);
+   const user=await authenticate();
+   if(!user?.id)return json(401,{error:'Sign in to access membership billing.'});
+   const c=settings();
+   if(!['test','live'].includes(c.mode))return json(503,{error:'Mix + Master billing is not available.'});
+   if(request.method==='GET')return json(200,await readMemberBillingState(db(c.mode),user.id,c));
+   if(Number(request.headers.get('content-length'))>8192)return json(413,{error:'Request too large.'});
+   const text=await request.text();
+   if(Buffer.byteLength(text)>8192)return json(413,{error:'Request too large.'});
+   let action;
+   try{action=JSON.parse(text)?.action;}catch{return json(400,{error:'Invalid JSON.'});}
+   if(!['checkout','portal'].includes(action))return json(400,{error:'Unsupported membership billing action.'});
+   if((action==='checkout'&&!c.salesAvailable)||(action==='portal'&&!c.portalAvailable))return json(503,{error:'Mix + Master billing is not available.'});
+   const result=await createBundleBillingSession({db:db(c.mode),stripe:stripe(c.secretKey),c,user,action,origin:new URL(request.url).origin});
+   return json(result.status||200,result.url?{url:result.url}:{error:result.error});
+  }catch(e){
+   if(e.statusCode===401)return json(401,{error:'Sign in to access membership billing.'});
+   if(e.statusCode===403)return json(403,{error:'Request origin is not allowed.'});
+   console.error('mix-master-billing-unavailable',{code:e.code||'unknown'});
+   return json(503,{error:'Could not open Mix + Master billing right now.'});
+  }
+ };
+}
+export default createMemberSongBillingHandler();
+export const config={path:'/api/member-song-billing',rateLimit:{action:'rate_limit',aggregateBy:['domain','ip'],windowSize:60,windowLimit:20}};

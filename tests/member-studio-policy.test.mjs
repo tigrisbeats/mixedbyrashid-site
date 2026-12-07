@@ -20,6 +20,8 @@ test('preserves notice, time buffer, paid term, and rejects ambiguous timestamps
  assert.equal(request(day('06','20'),day('06','22')).code,'minimum_notice');
  assert.equal(request(day('30','11'),day('30','13')).code,'outside_paid_term');
  assert.equal(request('2026-12-07T09:00:00',day('07','13')).code,'invalid_time');
+ assert.equal(request('2026-02-31T09:00:00-06:00',day('07','13')).code,'invalid_time');
+ assert.equal(request(day('07','24'),day('08','04')).code,'invalid_time');
 });
 
 import {studioSongEntitlement} from '../netlify/lib/member-studio-policy.mjs';

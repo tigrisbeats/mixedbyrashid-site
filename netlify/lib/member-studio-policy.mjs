@@ -15,6 +15,9 @@ function weekStart(day){
 }
 function time(v){
   if (typeof v!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/.test(v)) return null;
+  const [year,month,day,hour,minute]=v.slice(0,16).split(/[-T:]/).map(Number);
+  const civil=new Date(Date.UTC(year,month-1,day));
+  if(civil.getUTCFullYear()!==year||civil.getUTCMonth()+1!==month||civil.getUTCDate()!==day||hour>23||minute>59)return null;
   const result=Date.parse(v);return Number.isFinite(result)?result:null;
 }
 const fail=(code)=>({ok:false,code});

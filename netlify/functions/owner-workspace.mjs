@@ -11,7 +11,19 @@ async function counts(q){
   (SELECT count(*)::int FROM member_studio_requests WHERE status='confirmed' AND starts_at>now()) AS upcoming_studio_sessions`;
  return result??null;
 }
-export function createOwnerWorkspace({identity=portalUser,authorize=isWebsiteOwner,db=getDb,summary=counts}={}){
+// The existing credit ledger records an export once per authorized render, after
+// the WAV is built. Read aggregates only: never return individual ledger rows.
+export async function countQuickMasterExports(q){
+ const [result]=await q`SELECT
+  count(*)::int AS total,
+  count(*) FILTER (WHERE created_at >= now() - interval '30 days')::int AS recent,
+  count(*) FILTER (WHERE created_at >= now() - interval '30 days' AND grant_type='free')::int AS free,
+  count(*) FILTER (WHERE created_at >= now() - interval '30 days' AND grant_type='paid')::int AS paid,
+  count(*) FILTER (WHERE created_at >= now() - interval '30 days' AND grant_type='member')::int AS member
+ FROM quick_master_exports WHERE mode='live'`;
+ return result??null;
+}
+export function createOwnerWorkspace({identity=portalUser,authorize=isWebsiteOwner,db=getDb,summary=counts,exportSummary=countQuickMasterExports}={}){
  return async request=>{
   if(request.method!=='GET')return json(405,{error:'Method not allowed.'});
   try{
@@ -20,9 +32,9 @@ export function createOwnerWorkspace({identity=portalUser,authorize=isWebsiteOwn
    // No records or capability links go to an unauthorized visitor.
    if(!authorize(user))return json(404,{error:'Page not found.'});
    if(new URL(request.url).searchParams.get('view')==='shortcut')return json(200,{available:true,path:'/owner/'});
-   let overview=null;
-   try{overview=await summary(db());}catch{}
-   return json(200,{overview,workspaces:[
+   const safely=async read=>{try{return await read(db());}catch{return null;}};
+   const [overview,quickMasterExports]=await Promise.all([safely(summary),safely(exportSummary)]);
+   return json(200,{overview,quick_master_exports:quickMasterExports,workspaces:[
     {key:'members',path:'/member-work/'},
     {key:'studio',path:'/studio-membership/?view=owner'},
     {key:'direct',path:'/admin'},

@@ -18,6 +18,18 @@
   <form method="post" action="/api/portal-logout"><button class="btn secondary" type="submit">Log out</button></form>
  </div>
  <div id="owner-cards" class="owner-grid" aria-label="Owner work areas"></div>
+ <section class="owner-card owner-exports" aria-labelledby="export-title">
+  <h2 id="export-title">Quick Master exports</h2>
+  <p id="export-count-status" role="status"></p>
+  <dl id="export-counts" class="owner-export-grid" hidden>
+   <div><dt>Last 30 days</dt><dd id="export-recent"></dd></div>
+   <div><dt>All time</dt><dd id="export-total"></dd></div>
+   <div><dt>Free · last 30 days</dt><dd id="export-free"></dd></div>
+   <div><dt>Pay per export · last 30 days</dt><dd id="export-paid"></dd></div>
+   <div><dt>Members · last 30 days</dt><dd id="export-member"></dd></div>
+  </dl>
+  <p class="owner-note">Counts include WAVs prepared for download, not previews or repeat saves of the same export. Browsers do not confirm whether a file was saved.</p>
+ </section>
  <p class="owner-note">Submitted member uploads appear in Mix + Master. Unsubmitted drafts stay with the member, and Mastering Lab audio stays on the listener’s device.</p>
 </section>
 </main>

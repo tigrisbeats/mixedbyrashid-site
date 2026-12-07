@@ -14,6 +14,14 @@ function metric(key,v){
  }
  return null;
 }
+function showExportCounts(values){
+ const keys=['recent','total','free','paid','member'];
+ const available=keys.every(key=>Number.isSafeInteger(values?.[key])&&values[key]>=0);
+ by('export-count-status').hidden=available;
+ by('export-counts').hidden=!available;
+ if(!available){by('export-count-status').textContent='Export counts are temporarily unavailable.';return;}
+ for(const key of keys)by('export-'+key).textContent=values[key].toLocaleString();
+}
 try{
  const result=await fetch('/api/owner-workspace',{credentials:'same-origin',cache:'no-store'});
  if(result.status===401){location.replace('/login?next=%2Fowner%2F');}
@@ -28,6 +36,7 @@ try{
    block.append(a);cards.push(block);
   }
   if(cards.length!==3)throw Error('Incomplete owner workspace.');
+  showExportCounts(data.quick_master_exports);
   by('owner-cards').replaceChildren(...cards);by('workspace-status').hidden=true;by('owner-view').hidden=false;
  }
 }catch{by('workspace-status').textContent='Could not check your access. Please refresh and try again.';}

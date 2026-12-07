@@ -2,11 +2,25 @@ import Stripe from 'stripe';
 import {masteringDb} from '../lib/mastering-db.mjs';
 import {masteringRuntimeConfig} from '../lib/mastering-config.mjs';
 import {masteringStripe,applyMasteringEvent} from '../lib/mastering-billing.mjs';
+let lastConfigurationWarning=0;
 export function createMasteringWebhook({config=masteringRuntimeConfig,db=masteringDb,stripe=masteringStripe,process=applyMasteringEvent}={}){
   return async(request)=>{
     if(request.method!=='POST')return Response.json({error:'Method not allowed.'},{status:405});
     const settings=config();
-    if(!settings.webhook_enabled)return Response.json({error:'Quick Master webhook is not configured.'},{status:503});
+    if(!settings.webhook_enabled){
+      const now=Date.now();
+      if(settings.mode==='live'&&now-lastConfigurationWarning>60000){
+        lastConfigurationWarning=now;
+        console.warn('quick-master-live-config',{
+          stripeKeyPresent:Boolean(settings.secretKey),
+          stripeKeyFormat:/^(sk|rk)_live_/.test(settings.secretKey),
+          signingSecretPresent:Boolean(settings.signingSecret),
+          signingSecretFormat:settings.signingSecret.startsWith('whsec_'),
+          pricesConfigured:settings.memberPrice.startsWith('price_')&&settings.creditPrice.startsWith('price_'),
+        });
+      }
+      return Response.json({error:'Quick Master webhook is not configured.'},{status:503});
+    }
     let event;
     try{
       if(Number(request.headers.get('content-length'))>1_000_000)return Response.json({error:'Webhook payload too large.'},{status:413});

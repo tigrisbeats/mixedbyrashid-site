@@ -122,7 +122,7 @@ export async function memberSongMutation(db,{mode,userId,body,makeStorage,makeR2
   const claim=await claimMixMasterPairInTransaction(q,{mode,userId,canonicalSongId:draft.id,requestId});
   if(!claim.allowed)throw fail(claim.reason==='membership_required'?403:409,'A song pair could not be reserved for this billing cycle.');
   const [project]=await q`INSERT INTO mix_master_member_projects(song_id,mode,user_id,claim_id,source_manifest)
-   VALUES(${draft.id},${mode},${userId},${claim.claimId},${JSON.stringify(sources)}::jsonb) RETURNING id,song_id,state,created_at`;
+   VALUES(${draft.id},${mode},${userId},${claim.claimId},${JSON.stringify(sources)}::text::jsonb) RETURNING id,song_id,state,created_at`;
   await q`INSERT INTO mix_master_member_stages(project_id,stage,state) VALUES
    (${project.id},'mixing','queued'),(${project.id},'mastering','blocked')`;
   await q`UPDATE mix_master_song_drafts SET state='queued',updated_at=now() WHERE id=${draft.id}`;

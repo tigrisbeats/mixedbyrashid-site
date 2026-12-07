@@ -6,7 +6,7 @@ import {memberSongMutation} from '../lib/member-song-intake.mjs';
 import {memberSongStaffStart,memberSongStaffSource,memberSongStaffQueue} from '../lib/member-song-staff-store.mjs';
 import {memberSongDelivery} from '../lib/member-song-delivery.mjs';
 import {createMemberR2Storage,r2Config} from '../lib/member-r2-storage.mjs';
-const hash='4dd49b73188fd5e63a72cdebdf4b8736ea5da9626af2619f91d8ba6ad60d1e00',expires=1796621083508;
+const hash='4dd49b73188fd5e63a72cdebdf4b8736ea5da9626af2619f91d8ba6ad60d1e00',expires=1796621148328;
 const mode='test',key='qa-private-audio-'+hash.slice(0,12),owner=key+'-owner',outside=key+'-foreign';
 const env=k=>Netlify.env.get(k);
 const report=(body,status=200)=>Response.json(body,{status,headers:{'cache-control':'no-store'}});
@@ -49,6 +49,19 @@ export default async req=>{
    assert(r.status===201&&replay.body.project.id===r.body.project.id&&replay.body.replay===true);
    return report({sourceUploaded:true,oneClaimDespiteReplay:true});
   }
+  if(step==='clean'){
+   where='synthetic files cleanup';
+   const assets=await db`SELECT r.song_id,r.id FROM mix_master_r2_source_reservations r WHERE r.mode=${mode} AND r.user_id=${key}`;
+   const rows=await db`SELECT a.project_id,a.id FROM mix_master_delivery_assets a JOIN mix_master_member_projects p ON p.id=a.project_id WHERE p.mode=${mode} AND p.user_id=${key}`;
+   const client=new S3Client({endpoint:'https://'+cfg.account+'.r2.cloudflarestorage.com',region:'auto',forcePathStyle:true,credentials:{accessKeyId:cfg.accessKeyId,secretAccessKey:cfg.secretAccessKey}});
+   for(const k of [...assets.map(x=>'source/v1/test/'+x.song_id+'/'+x.id),...rows.map(x=>'delivery/v1/test/'+x.project_id+'/'+x.id)]){
+    await client.send(new DeleteObjectCommand({Bucket:cfg.bucket,Key:k}));
+   }
+   await db`UPDATE mix_master_cycles SET eligible=false WHERE mode=${mode} AND user_id=${key}`;
+   await db`UPDATE mix_master_member_projects SET state='canceled' WHERE mode=${mode} AND user_id=${key}`;
+   await db`UPDATE mix_master_song_drafts SET state='discarded' WHERE mode=${mode} AND user_id=${key} AND state='draft'`;
+   return report({syntheticObjectsRemoved:true,syntheticTestAccountDisabled:true});
+  }
   const project=(await memberSongStaffQueue(db,mode)).projects.find(p=>p.title==='Synthetic WAV delivery QA');
   const [claimed]=await db`SELECT id FROM mix_master_member_projects WHERE mode=${mode} AND user_id=${key} ORDER BY created_at DESC LIMIT 1`;
   assert(claimed);
@@ -79,19 +92,7 @@ export default async req=>{
    assert(files.master_state==='delivered'&&files.files.length===2);
    return report({finalBytesMatched:true,bothFilesVisible:true});
   }
-  if(step==='clean'){
-   where='synthetic files cleanup';
-   const [p]=await db`SELECT source_manifest FROM mix_master_member_projects WHERE id=${project_id} AND mode=${mode} AND user_id=${key}`;
-   const rows=await db`SELECT id FROM mix_master_delivery_assets WHERE project_id=${project_id}`;
-   const client=new S3Client({endpoint:'https://'+cfg.account+'.r2.cloudflarestorage.com',region:'auto',forcePathStyle:true,credentials:{accessKeyId:cfg.accessKeyId,secretAccessKey:cfg.secretAccessKey}});
-   for(const k of [...p.source_manifest.map(x=>x.key),...rows.map(x=>'delivery/v1/test/'+project_id+'/'+x.id)]){
-    await client.send(new DeleteObjectCommand({Bucket:cfg.bucket,Key:k}));
-   }
-   await db`UPDATE mix_master_cycles SET eligible=false WHERE mode=${mode} AND user_id=${key}`;
-   await db`UPDATE mix_master_member_projects SET state='canceled' WHERE mode=${mode} AND user_id=${key}`;
-   return report({syntheticObjectsRemoved:true,syntheticTestAccountDisabled:true});
-  }
   return report({},400);
- }catch(e){return report({ok:false,step:where,code:e?.code||e?.statusCode||e?.name||'unknown'},503);}
+ }catch(e){return report({ok:false,step:where,code:e?.code||e?.statusCode||e?.name||'unknown',constraint:e?.constraint_name||null},503);}
 };
 export const config={path:'/api/mbr-delivery-preview-qa'};

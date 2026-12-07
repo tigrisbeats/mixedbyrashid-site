@@ -1,4 +1,5 @@
 import {claimMixMasterPairInTransaction,mixMasterAllowance} from './mix-master-entitlement.mjs';
+import {cleanSourceName,maxProjectSourceBytes,maxSourceFileBytes,maxSourceFiles} from './member-r2-storage.mjs';
 export const intakeUUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const jsonTitle=(v)=>typeof v==='string'?v.normalize('NFKC').replace(/\s+/g,' ').trim():'';
 const fail=(status,message)=>Object.assign(new Error(message),{statusCode:status});
@@ -34,11 +35,11 @@ export async function listMemberSongs(db,mode,userId){
  return {allowance:publicAllowance(allowance),drafts:drafts.map(presentDraft),
    projects:projects.map(p=>({...presentProject(p),mix_state:p.mix_state,master_state:p.master_state}))};
 }
-export async function memberSongMutation(db,{mode,userId,body,makeStorage,ensureClosed}){
+export async function memberSongMutation(db,{mode,userId,body,makeStorage,makeR2Storage,ensureClosed}){
  const action=body?.action;
- if(!['create_draft','open_upload','redeem','discard'].includes(action))throw fail(400,'Unsupported song intake action.');
+ if(!['create_draft','open_upload','reserve_r2_upload','redeem','discard'].includes(action))throw fail(400,'Unsupported song intake action.');
  const requestId=body.request_id, songId=body.song_id;
- if((action==='create_draft'||action==='redeem')&&(typeof requestId!=='string'||!intakeUUID.test(requestId)))throw fail(400,'A valid request ID is required.');
+ if((action==='create_draft'||action==='redeem'||action==='reserve_r2_upload')&&(typeof requestId!=='string'||!intakeUUID.test(requestId)))throw fail(400,'A valid request ID is required.');
  if(action!=='create_draft'&&(typeof songId!=='string'||!intakeUUID.test(songId)))throw fail(400,'A valid song ID is required.');
  const title=jsonTitle(body.title);
  if(action==='create_draft'&&(!title||title.length>100||/[\u0000-\u001f\u007f]/.test(title)))throw fail(400,'Enter a song title between 1 and 100 characters.');
@@ -59,7 +60,27 @@ export async function memberSongMutation(db,{mode,userId,body,makeStorage,ensure
    return {body:{draft:presentDraft(row),replay:false},status:201};
   }
   const draft=await lockedDraft(q,mode,userId,songId);
+  if(action==='reserve_r2_upload'){
+   if(!makeR2Storage)throw fail(400,'Direct upload is not available.');
+   if(draft.state!=='draft'||draft.provider_request_id)throw fail(409,'This song is not accepting direct uploads.');
+   await available(q,mode,userId);
+   const name=cleanSourceName(body.name), size=body.size;
+   if(!Number.isSafeInteger(size)||size<1||size>maxSourceFileBytes)throw fail(422,'This file is larger than the upload limit or empty.');
+   let [reservation]=await q`SELECT id,file_name,file_size FROM mix_master_r2_source_reservations
+     WHERE song_id=${draft.id} AND mode=${mode} AND user_id=${userId} AND request_id=${requestId}`;
+   if(reservation&&(reservation.file_name!==name||Number(reservation.file_size)!==size))throw fail(409,'This request ID was already used for another file.');
+   if(!reservation){
+    const [{bytes,count}]=await q`SELECT COALESCE(sum(file_size),0)::text AS bytes,count(*)::int AS count
+      FROM mix_master_r2_source_reservations WHERE song_id=${draft.id} AND mode=${mode} AND user_id=${userId}`;
+    if(Number(bytes)+size>maxProjectSourceBytes||count>=maxSourceFiles)throw fail(422,'The song exceeds the source upload limits.');
+    [reservation]=await q`INSERT INTO mix_master_r2_source_reservations(song_id,mode,user_id,request_id,file_name,file_size)
+      VALUES(${draft.id},${mode},${userId},${requestId},${name},${size}) RETURNING id,file_name,file_size`;
+   }
+   const result=await makeR2Storage(mode).presignUpload({songId:draft.id,fileId:reservation.id,name,size});
+   return {body:{file_id:reservation.id,upload_url:result.url,headers:result.headers,expires_in:result.expires_in},status:200};
+  }
   if(action==='open_upload'){
+   if(makeR2Storage)throw fail(400,'Use direct private uploads for this song.');
    if(draft.state!=='draft')throw fail(409,'This song is no longer accepting source uploads.');
    await available(q,mode,userId);
    if(draft.provider_request_url)return {body:{upload_url:draft.provider_request_url},status:200};
@@ -80,9 +101,23 @@ export async function memberSongMutation(db,{mode,userId,body,makeStorage,ensure
    if(!existing)throw new Error('Queued song has no project.');
    return {body:{project:presentProject(existing),replay:true},status:200,requestToClose:draft.provider_request_id,songId:draft.id};
   }
-  if(!draft.provider_request_id)throw fail(422,'Open the private upload and add your source audio first.');
   await available(q,mode,userId);
-  const sources=await makeStorage(mode).sources(draft.id);
+  let sources;
+  if(makeR2Storage){
+   if(draft.provider_request_id)throw fail(409,'This draft uses the previous upload method. Start a new draft.');
+   const files=await q`SELECT id,file_name,file_size FROM mix_master_r2_source_reservations
+     WHERE song_id=${draft.id} AND mode=${mode} AND user_id=${userId} ORDER BY created_at,id`;
+   const storage=makeR2Storage(mode);
+   sources=[];
+   for(let i=0;i<files.length;i+=8){
+    const chunk=await Promise.all(files.slice(i,i+8).map(f=>storage.verifiedSource({songId:draft.id,fileId:f.id,name:f.file_name,size:Number(f.file_size)})));
+    if(chunk.some(f=>f===null))throw fail(422,'Finish the source uploads before submitting.');
+    sources.push(...chunk);
+   }
+  }else{
+   if(!draft.provider_request_id)throw fail(422,'Open the private upload and add your source audio first.');
+   sources=await makeStorage(mode).sources(draft.id);
+  }
   if(!Array.isArray(sources)||!sources.length)throw fail(422,'Add source audio before submitting the song.');
   const claim=await claimMixMasterPairInTransaction(q,{mode,userId,canonicalSongId:draft.id,requestId});
   if(!claim.allowed)throw fail(claim.reason==='membership_required'?403:409,'A song pair could not be reserved for this billing cycle.');
@@ -92,7 +127,7 @@ export async function memberSongMutation(db,{mode,userId,body,makeStorage,ensure
    (${project.id},'mixing','queued'),(${project.id},'mastering','blocked')`;
   await q`UPDATE mix_master_song_drafts SET state='queued',updated_at=now() WHERE id=${draft.id}`;
   await q`INSERT INTO mix_master_intake_outbox(song_id,event_kind) VALUES(${draft.id},'pair_queued') ON CONFLICT DO NOTHING`;
-  await enqueueClose(q,draft.id);
+  if(draft.provider_request_id)await enqueueClose(q,draft.id);
   return {body:{project:presentProject(project),replay:false},status:201,requestToClose:draft.provider_request_id,songId:draft.id};
  });
  // The immutable source snapshot is recorded before returning. Any later

@@ -27,7 +27,7 @@ test('private provider validation rejects foreign path, oversized files and non-
  assert.throws(()=>verifySourceManifest(Array.from({length:129},()=>valid),{songFolder}),/project limit/);
 });
 test('separate mode-scoped intake switches, identity required, origin checked before DB, no provider fallback',async()=>{
- assert.deepEqual(resolveSongIntakeConfig({context:'deploy-preview',enabled:'true',staffReady:'true',storageVerified:'true'}),{mode:'test',enabled:true});
+ assert.deepEqual(resolveSongIntakeConfig({context:'deploy-preview',enabled:'true',staffReady:'true',storageVerified:'true'}),{mode:'test',enabled:true,provider:'dropbox'});
  assert.equal(resolveSongIntakeConfig({context:'production',enabled:'true',staffReady:'false',storageVerified:'true'}).enabled,false);
  assert.equal(resolveSongIntakeConfig({context:'branch-deploy',enabled:'true',staffReady:'true',storageVerified:'true'}).enabled,false);
  const db=()=>assert.fail('DB not permitted');
@@ -90,5 +90,39 @@ test('verified private sources redeem one paired claim exactly once, under ident
   assert(closes>=1);assert.equal((await engine.query("SELECT COUNT(*)::int n FROM mix_master_intake_outbox WHERE event_kind='close_upload_request' AND processed_at IS NOT NULL")).rows[0].n,1);
   assert.equal((await engine.query("SELECT COUNT(*)::int n FROM mix_master_intake_outbox WHERE event_kind='pair_queued'")).rows[0].n,1);
   assert.equal((await engine.query("SELECT source_manifest FROM mix_master_member_projects")).rows[0].source_manifest[0].revision,'a1');
+ }finally{await engine.close();}
+});
+
+test('direct uploads are scoped to the paid draft, capped, replay-safe, and verified before redemption',async()=>{
+ const {engine,db}=openDb();
+ try{
+  for(const f of ['007_quick_master.sql','008_mix_master_cycle.sql','009_mix_master_intake.sql','012_member_r2_uploads.sql'])await engine.exec(await readFile('db/'+f,'utf8'));
+  await engine.query("INSERT INTO quick_master_accounts(mode,user_id) VALUES('test',$1),('test','intruder')",[member]);
+  await engine.query("INSERT INTO mix_master_cycles(mode,user_id,stripe_subscription_id,stripe_invoice_id,cycle_start,cycle_end,eligible) VALUES('test',$1,'sub_direct','in_direct',now()-interval '1 day',now()+interval '20 days',true)",[member]);
+  let ready=false;
+  const storage={presignUpload:async f=>({url:'https://example.test/'+f.fileId,headers:{},expires_in:600}),verifiedSource:async f=>ready?{id:f.fileId,name:f.name,size:f.size,provider:'r2'}:null};
+  const endpoint=(id=member)=>createMemberSongIntakeHandler({settings:()=>({mode:'test',enabled:true,provider:'r2'}),getIdentity:async()=>({id}),db:()=>db,makeR2Storage:()=>storage,verifyOrigin});
+  const send=(input,id)=>endpoint(id)(bodyRequest(input));
+  const draft=await send({action:'create_draft',title:'Scoped',request_id:randomUUID()}).then(r=>r.json());
+  assert(draft.draft);
+  const song_id=draft.draft.id;
+  const plan={action:'reserve_r2_upload',song_id,request_id:randomUUID(),name:'track.wav',size:2_000_000_000};
+  assert.equal((await send(plan,'intruder')).status,404);
+  const first=await send(plan).then(r=>r.json());assert(first.file_id);
+  const retry=await send(plan).then(r=>r.json());assert.equal(first.file_id,retry.file_id);
+  assert.equal((await send({...plan,size:128})).status,409);
+  assert.equal((await send({...plan,request_id:randomUUID(),name:'b.wav'})).status,200);
+  assert.equal((await send({...plan,request_id:randomUUID(),name:'c.wav'})).status,422);
+  assert.equal((await send({action:'open_upload',song_id})).status,400);
+  const redeem={action:'redeem',song_id,request_id:randomUUID()};
+  assert.equal((await send(redeem)).status,422);
+  assert.equal((await engine.query('SELECT count(*)::int AS n FROM mix_master_song_claims')).rows[0].n,0);
+  ready=true;
+  assert.equal((await send(redeem)).status,201);
+  assert.equal((await send(redeem)).status,200);
+  assert.equal((await send({...plan,request_id:randomUUID()})).status,409);
+  const row=(await engine.query('SELECT source_manifest FROM mix_master_member_projects')).rows[0];
+  assert.equal(row.source_manifest.length,2);
+  assert(row.source_manifest.every(f=>f.provider==='r2'));
  }finally{await engine.close();}
 });

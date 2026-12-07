@@ -4,14 +4,15 @@ import {DROPBOX_PLUS_FILE_REQUEST_MAX_BYTES,PROJECT_UPLOAD_LIMIT_BYTES} from './
 export function resolveSongIntakeConfig(values={}){
  const mode=values.context==='production'?'live':values.context==='deploy-preview'?'test':null;
  const enabled=Boolean(mode&&values.enabled==='true'&&values.staffReady==='true'&&values.storageVerified==='true');
- return {mode,enabled};
+ const provider=values.provider==='r2'?'r2':'dropbox';
+ return {mode,enabled:enabled&&(mode!=='live'||provider==='r2'),provider};
 }
 export function memberSongConfig(){
  const env=k=>Netlify.env.get(k);
  const context=env('CONTEXT')||env('PORTAL_CONTEXT');
  const mode=context==='production'?'live':context==='deploy-preview'?'test':null;
  const prefix=mode==='test'?'MIX_MASTER_TEST_':'MIX_MASTER_LIVE_';
- return resolveSongIntakeConfig({context,enabled:env(prefix+'INTAKE_ENABLED'),staffReady:env(prefix+'STAFF_WORKFLOW_VERIFIED'),storageVerified:env(prefix+'STORAGE_VERIFIED')});
+ return resolveSongIntakeConfig({context,enabled:env(prefix+'INTAKE_ENABLED'),staffReady:env(prefix+'STAFF_WORKFLOW_VERIFIED'),storageVerified:env(prefix+'STORAGE_VERIFIED'),provider:env(prefix+'STORAGE_PROVIDER')});
 }
 function trustedProviderURL(value){
  try{

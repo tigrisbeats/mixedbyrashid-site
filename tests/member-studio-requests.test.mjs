@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {requestMemberStudio as requestWithCalendar,declineMemberStudio,verifyMemberStudioSong,claimMemberStudioSong} from '../netlify/lib/member-studio-requests.mjs';
-const requestMemberStudio=(db,args)=>requestWithCalendar(db,{checkSharedCalendar:async()=>({kind:'no_conflict_seen'}),...args});
+const requestMemberStudio=(db,args)=>requestWithCalendar(db,{checkSharedCalendar:async()=>({kind:'no_conflict_seen'}),resolvePaidTerm:async()=>args.trusted?.paidTerm,...args});
 const now='2026-08-01T10:00:00Z';
 const who=(memberId='a', extras={})=>({memberId,now,paidTerm:{id:'term-'+memberId,memberId,tier:'studio',paid:true,active:true,startsAt:'2026-07-01T00:00:00Z',endsAt:'2026-09-01T00:00:00Z',...extras}});
 const owner={role:'owner',ownerId:'owner-01'};

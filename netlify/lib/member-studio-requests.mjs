@@ -16,18 +16,23 @@ const lockResource=sql=>sql`select id from member_studio_resource where id=1 for
 
 // Caller must construct trusted from authenticated Identity + reconciled server-side paid term.
 // The request body is only used for start/end/retry key. Never pass body as trusted.
-export async function requestMemberStudio(db,{input,trusted,checkSharedCalendar}={}){
-  if(!eligible(trusted))return fail('active_paid_studio_term_required');
+export async function requestMemberStudio(db,{input,trusted,checkSharedCalendar,resolvePaidTerm}={}){
+  if(!id(trusted?.memberId)||typeof resolvePaidTerm!=='function')return fail('active_paid_studio_term_required');
   if(!uuid(input?.requestKey))return fail('invalid_request_key');
   const now=trusted.now??new Date();
   if(!Number.isFinite(+new Date(now)))return fail('invalid_time');
-  const start=Date.parse(input.start),end=Date.parse(input.end),termStart=Date.parse(trusted.paidTerm.startsAt);
-  if(+new Date(now)<termStart||Number.isFinite(start)&&start<termStart)return fail('outside_paid_term');
-  const proposed={start:input.start,end:input.end,now:iso(now),paidUntil:iso(trusted.paidTerm.endsAt)};
-  const checked=memberStudioRequest(proposed);
-  if(!checked.ok)return checked;
+  const start=Date.parse(input.start),end=Date.parse(input.end);
   return db.begin(async sql=>{
     await lockResource(sql);
+    let paidTerm;
+    try{paidTerm=await resolvePaidTerm(sql,{memberId:trusted.memberId,lock:true});}
+    catch{return fail('paid_term_unavailable');}
+    if(!eligible({memberId:trusted.memberId,paidTerm}))return fail('active_paid_studio_term_required');
+    const termStart=Date.parse(paidTerm.startsAt);
+    if(+new Date(now)<termStart||Number.isFinite(start)&&start<termStart)return fail('outside_paid_term');
+    const proposed={start:input.start,end:input.end,now:iso(now),paidUntil:iso(paidTerm.endsAt)};
+    const checked=memberStudioRequest(proposed);
+    if(!checked.ok)return checked;
     const [prior]=await sql`
       select id,status,starts_at,ends_at,minutes from member_studio_requests
       where member_id=${trusted.memberId} and request_key=${input.requestKey}::uuid`;
@@ -54,7 +59,7 @@ export async function requestMemberStudio(db,{input,trusted,checkSharedCalendar}
     const [row]=await sql`
       insert into member_studio_requests
         (id,member_id,paid_term_id,paid_through,request_key,starts_at,ends_at,service_date,service_week,minutes)
-      values (${randomUUID()}::uuid,${trusted.memberId},${trusted.paidTerm.id},${proposed.paidUntil}::timestamptz,
+      values (${randomUUID()}::uuid,${trusted.memberId},${paidTerm.id},${proposed.paidUntil}::timestamptz,
         ${input.requestKey}::uuid,${input.start}::timestamptz,${input.end}::timestamptz,${final.serviceDate}::date,${final.weekStart}::date,${final.minutes})
       returning id,status,starts_at,ends_at,minutes`;
     return {ok:true,replayed:false,request:requestView(row)};

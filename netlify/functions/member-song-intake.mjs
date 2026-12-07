@@ -15,7 +15,7 @@ export function createMemberSongIntakeHandler({settings=memberSongConfig,getIden
    if(!identity?.id)return response(401,{error:'Sign in to manage member songs.'});
    const {mode,enabled,provider}=settings();
    if(!enabled||!['test','live'].includes(mode))return response(503,{error:'Member song intake is not available yet.'});
-   if(request.method==='GET')return response(200,await listMemberSongs(db(mode),mode,identity.id));
+   if(request.method==='GET')return response(200,{...(await listMemberSongs(db(mode),mode,identity.id)),provider:provider==='r2'?'r2':'dropbox'});
    if(Number(request.headers.get('content-length'))>maxBodyBytes)return response(413,{error:'Request too large.'});
    const text=await request.text();
    if(Buffer.byteLength(text)>maxBodyBytes)return response(413,{error:'Request too large.'});

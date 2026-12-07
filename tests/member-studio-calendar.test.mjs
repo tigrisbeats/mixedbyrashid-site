@@ -40,7 +40,8 @@ test('the request service does not write when shared authority is absent, failed
     return [];
   })};
   const input={...interval,requestKey:'f9ae2e6e-2111-4692-91e4-7d004177f52d'};
-  assert.equal((await requestMemberStudio(db,{input,trusted})).code,'studio_calendar_unavailable');
-  assert.equal((await requestMemberStudio(db,{input,trusted,checkSharedCalendar:async()=>{throw Error('unavailable')}})).code,'studio_calendar_unavailable');
-  assert.equal((await requestMemberStudio(db,{input,trusted,checkSharedCalendar:async()=>({kind:'busy'})})).code,'studio_conflict');
+  const resolvePaidTerm=async (_sql,params)=>{assert.equal(params.lock,true);return trusted.paidTerm};
+  assert.equal((await requestMemberStudio(db,{input,trusted,resolvePaidTerm})).code,'studio_calendar_unavailable');
+  assert.equal((await requestMemberStudio(db,{input,trusted,resolvePaidTerm,checkSharedCalendar:async()=>{throw Error('unavailable')}})).code,'studio_calendar_unavailable');
+  assert.equal((await requestMemberStudio(db,{input,trusted,resolvePaidTerm,checkSharedCalendar:async()=>({kind:'busy'})})).code,'studio_conflict');
 });

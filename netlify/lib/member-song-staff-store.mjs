@@ -12,7 +12,8 @@ const filesFor=manifest=>Array.isArray(manifest)?manifest.map(publicAudio).filte
 const staffShape=p=>({id:p.id,song_id:p.song_id,title:p.title,state:p.state,mix_state:p.mix_state,master_state:p.master_state,created_at:p.created_at,
  on_hold:p.on_hold,sources:p.on_hold?[]:filesFor(p.source_manifest)});
 
-export async function memberSongStaffQueue(q,mode){
+export async function memberSongStaffQueue(q,mode,{view='active',offset=0}={}){
+ if(!['active','history'].includes(view)||!Number.isSafeInteger(offset)||offset<0||offset>100000)throw err(400,'Invalid work queue view.');
  if(!validMode(mode))throw err(503,'Member production queue unavailable.');
  const rows=await q`SELECT p.id,p.song_id,d.title,p.state,p.created_at,p.source_manifest,m.state mix_state,a.state master_state,
     EXISTS(SELECT 1 FROM quick_master_subscription_holds h WHERE h.mode=c.mode AND h.stripe_subscription_id=c.stripe_subscription_id) AS on_hold
@@ -22,9 +23,11 @@ export async function memberSongStaffQueue(q,mode){
    JOIN mix_master_cycles c ON c.id=x.cycle_id AND c.mode=x.mode AND c.user_id=x.user_id
    JOIN mix_master_member_stages m ON m.project_id=p.id AND m.stage='mixing'
    JOIN mix_master_member_stages a ON a.project_id=p.id AND a.stage='mastering'
-   WHERE p.mode=${mode} AND d.state='queued' AND p.state IN ('queued','in_progress')
-   ORDER BY p.created_at,p.id LIMIT 50`;
- return {projects:rows.map(staffShape)};
+   WHERE p.mode=${mode} AND d.state='queued'
+     AND ((${view}='active' AND p.state IN ('queued','in_progress')) OR (${view}='history' AND p.state='complete'))
+   ORDER BY CASE WHEN ${view}='active' THEN extract(epoch from p.created_at) ELSE -extract(epoch from p.created_at) END,p.id
+   LIMIT 51 OFFSET ${offset}`;
+ return {projects:rows.slice(0,50).map(staffShape),next_offset:rows.length>50&&offset<100000?offset+50:null};
 }
 
 export async function lockClaimedProject(q,mode,projectId,{expectedUserId=null}={}){

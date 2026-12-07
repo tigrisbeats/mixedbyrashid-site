@@ -7,7 +7,7 @@ import {
 } from '../lib/auth.mjs';
 import { projectDeliveryGate as finalDeliveryGate } from '../lib/royalty-rules.mjs';
 
-const json = (status, body) => Response.json(body, { status });
+const json = (status, body) => Response.json(body, { status, headers: { 'cache-control':'private, no-store' } });
 
 async function parseBody(request) {
   try {

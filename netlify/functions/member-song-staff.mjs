@@ -25,7 +25,14 @@ export function memberSongStaffHandler({getSettings=settings,identity=portalUser
    // Exact Identity owner only. Generic admin, staff role, and verified-email
    // aliases never grant visibility or R2 signing access.
    if(!c.ownerId||owner.id!==c.ownerId)return json(403,{error:'The studio owner is required.'});
-   if(request.method==='GET')return json(200,await memberSongStaffQueue(db(c.mode),c.mode));
+   if(request.method==='GET'){
+    const input=new URL(request.url).searchParams;
+    const raw=input.get('offset');
+    if(raw!==null&&!/^\d{1,6}$/.test(raw))return json(400,{error:'Invalid work queue page.'});
+    const view=input.get('view')??'active',offset=Number(raw??0);
+    if(!['active','history'].includes(view)||offset>100000)return json(400,{error:'Invalid work queue page.'});
+    return json(200,await memberSongStaffQueue(db(c.mode),c.mode,{view,offset}));
+   }
    if(Number(request.headers.get('content-length'))>8192)return json(413,{error:'Request too large.'});
    const text=await request.text();
    if(Buffer.byteLength(text)>8192)return json(413,{error:'Request too large.'});

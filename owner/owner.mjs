@@ -1,0 +1,33 @@
+const by=id=>document.getElementById(id);
+const meta={
+ members:{path:'/member-work/',title:'Mix + Master',copy:'Open submitted songs, download stems, and send each mix and master.',action:'Open member uploads'},
+ studio:{path:'/studio-membership/?view=owner',title:'Studio bookings and songs',copy:'Review requests, verify the calendar, and deliver songs recorded in covered sessions.',action:'Review Studio workspace'},
+ direct:{path:'/admin',title:'Direct orders and uploads',copy:'See standalone orders, source files, references, reviews, and deliveries.',action:'Open direct orders'},
+};
+const el=(name,text,cls)=>{const node=document.createElement(name);if(text)node.textContent=text;if(cls)node.className=cls;return node;};
+const count=(n,singular,plural)=>Number.isSafeInteger(n)&&n>=0?n+' '+(n===1?singular:plural):null;
+function metric(key,v){
+ if(key==='members')return count(v?.open_member_projects,'active song','active songs');
+ if(key==='studio'){
+  const cells=[count(v?.pending_studio_requests,'request to review','requests to review'),count(v?.upcoming_studio_sessions,'upcoming booking','upcoming bookings')].filter(Boolean);
+  return cells.join(' · ');
+ }
+ return null;
+}
+try{
+ const result=await fetch('/api/owner-workspace',{credentials:'same-origin',cache:'no-store'});
+ if(result.status===401){location.replace('/login?next=%2Fowner%2F');}
+ else if(result.status===404){by('workspace-status').textContent='This page isn’t available for this account.';}
+ else if(!result.ok){by('workspace-status').textContent='Could not check your access. Please refresh and try again.';}
+ else{
+  const data=await result.json(), cards=[];
+  for(const v of data.workspaces||[]){
+   const m=meta[v.key];if(!m||v.path!==m.path)continue;
+   const block=el('article','', 'owner-card'), a=el('a',m.action,'btn secondary');a.href=m.path;
+   block.append(el('h2',m.title),el('p',m.copy));const metricText=metric(v.key,data.overview);if(metricText)block.append(el('p',metricText,'metric'));
+   block.append(a);cards.push(block);
+  }
+  if(cards.length!==3)throw Error('Incomplete owner workspace.');
+  by('owner-cards').replaceChildren(...cards);by('workspace-status').hidden=true;by('owner-view').hidden=false;
+ }
+}catch{by('workspace-status').textContent='Could not check your access. Please refresh and try again.';}

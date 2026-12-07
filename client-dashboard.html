@@ -26,6 +26,7 @@
 <div class="project-picker"><label for="projectSelect">Project</label><select id="projectSelect"><option>Loading…</option></select><button class="btn secondary" id="refreshProjects" type="button">Refresh projects</button></div>
 </header>
 
+<div id="private-tools"></div>
 <div id="errorBox" class="error-box hidden"></div>
 <section id="emptyState" class="portal-panel empty-state hidden"><h2>No paid projects yet</h2><p>Use the same email at checkout and in your portal account. If you just paid, refresh your projects in a moment while payment is verified.</p><a class="btn" href="/#services">Choose a service</a></section>
 
@@ -204,5 +205,6 @@ document.getElementById('refreshProjects').addEventListener('click',async event=
 });
 loadProjects().catch(e=>showError(e.message));
 </script>
+<script type="module" src="/owner-shortcut.mjs"></script>
 </body>
 </html>

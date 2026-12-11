@@ -59,7 +59,17 @@ test('signed checkout fulfillment respects paid state, receipts, duplicates and 
     const deposit = () => status(new Request(`https://preview.example.test/api/studio-deposit-status?session_id=${studio.data.object.id}`));
     assert.deepEqual(await (await deposit()).json(), {paid:false});
     assert.equal((await send(studio)).status,200);
-    assert.deepEqual(await (await deposit()).json(), {paid:true,hours:2});
+    assert.deepEqual(await (await deposit()).json(), {paid:true,hours:2,deposit_paid_cents:6000});
+    const replacement = event({
+      id: `cs_test_${randomUUID().replaceAll('-', '')}`, amount_total:7500,
+      metadata:{service:'studio',session_hours:'5',session_total_cents:'30000',deposit_cents:'15000',deposit_rule:'half_v1'},
+    });
+    assert.equal((await send(replacement)).status,500);
+    const replacementStatus = () => status(new Request(`https://preview.example.test/api/studio-deposit-status?session_id=${replacement.data.object.id}`));
+    assert.deepEqual(await (await replacementStatus()).json(), {paid:false});
+    replacement.data.object.amount_total=15000;
+    assert.equal((await send(replacement)).status,200);
+    assert.deepEqual(await (await replacementStatus()).json(), {paid:true,hours:5,deposit_paid_cents:15000});
     await pg.query("update portal_orders set project_status='cancelled' where stripe_checkout_session_id=$1", [studio.data.object.id]);
     assert.deepEqual(await (await deposit()).json(), {paid:false});
   } finally { await pg.close(); }

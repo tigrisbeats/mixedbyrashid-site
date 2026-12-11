@@ -1,6 +1,6 @@
 import { getDb } from '../lib/db.mjs';
 import { paymentRuntimeConfig } from '../lib/runtime-config.mjs';
-import { studioDepositCents, MIN_STUDIO_HOURS, MAX_AUTO_STUDIO_HOURS } from '../lib/portal-rules.mjs';
+import { studioDepositPaid } from '../lib/portal-rules.mjs';
 
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -27,9 +27,9 @@ export function createStudioDepositStatus({
         limit 1
       `;
       const hours = order?.session_hours;
-      if (!Number.isInteger(hours) || hours < MIN_STUDIO_HOURS || hours > MAX_AUTO_STUDIO_HOURS ||
-          order.amount_total_cents < studioDepositCents(hours)) return json({ paid: false });
-      return json({ paid: true, hours });
+      const amount = order?.amount_total_cents;
+      if (!studioDepositPaid(hours, amount)) return json({ paid: false });
+      return json({ paid: true, hours, deposit_paid_cents: amount });
     } catch {
       return json({ error: 'Deposit verification is temporarily unavailable.' }, 503);
     }

@@ -1,5 +1,11 @@
 import { createStripeWebhookHandler } from '../lib/stripe-webhooks.mjs';
 
-export default async (request) => createStripeWebhookHandler('live')(request);
+import { handleStripeCheckoutEvent } from '../lib/stripe-orders.mjs';
+import { syncRetailStudioInvoice } from '../lib/retail-studio-invoices.mjs';
+
+export default createStripeWebhookHandler('live',{
+ processEvent:(event,mode)=>['invoice.payment_succeeded','invoice.voided'].includes(event.type)
+  ?syncRetailStudioInvoice(event,mode):handleStripeCheckoutEvent(event,mode)
+});
 
 export const config = { path: '/api/stripe-webhook' };

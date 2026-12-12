@@ -13,8 +13,10 @@ function card(row){
  const box=show('article','');box.className='owner-card';
  box.append(show('h2',row.name),show('p',row.email),show('p',when.formatRange(new Date(row.start),new Date(row.end))+' CT'),
   show('p',row.hours+' hours · '+money.format(row.deposit/100)+' deposit'));
+ if(row.status==='paid'){box.append(show('p','Confirmed · 50% deposit verified by Stripe.'));return box;}
+ if(row.status==='declined'){box.append(show('p','Closed. Check the calendar before opening this time.'));return box;}
  if(row.status==='ready'){
-  box.append(show('p','Deposit link released. Check Stripe to verify payment.'));return box;
+  box.append(show('p','Deposit link released. Waiting for Stripe to confirm payment.'));return box;
  }
  const code=show('code',row.code);code.className='owner-note';
  const calEnd=when.format(new Date(Date.parse(row.end)+30*60000));

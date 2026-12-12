@@ -94,8 +94,7 @@
         <h3>Confirm your selection</h3>
         <label for="studio-name">Your name</label>
         <input id="studio-name" autocomplete="name" required maxlength="100">
-        <label for="studio-email">Email for your booking</label>
-        <input id="studio-email" type="email" autocomplete="email" required maxlength="254">
+        <p id="studio-account-note">Sign in to save this booking to your account.</p>
         <label class="studio-trap" aria-hidden="true">Leave this blank<input tabindex="-1" autocomplete="off" id="studio-extra"></label>
         <button type="submit" class="btn primary">Confirm Date &amp; Time</button>
         <p class="smallprint">No charge yet. We’ll verify your time before making the deposit available.</p>
@@ -105,11 +104,13 @@
         <p id="payment-note"></p>
         <div class="studio-actions">
           <a id="studio-stripe" class="btn primary" rel="noreferrer" hidden>Pay Securely on Stripe</a>
-          <button id="studio-refresh" class="btn secondary" type="button">Check Booking Status</button>
+          <button id="studio-refresh" class="btn secondary" type="button" hidden>Check Booking Status</button>
+          <a id="studio-history" class="btn secondary" href="/client#studio-bookings">My Studio Bookings</a>
+          <button id="studio-claim" class="btn secondary" type="button" hidden>Link to My Account</button>
           <button id="studio-copy" class="btn secondary" type="button">Copy Private Booking Link</button>
         </div>
         <p id="booking-check-feedback" role="status" aria-live="polite" aria-atomic="true"></p>
-        <p class="smallprint">Keep your private link handy. The deposit is non-refundable and the remaining balance is due at your session.</p>
+        <p class="smallprint">The 50% deposit is non-refundable. The remaining balance is due at your session.</p>
       </section>
       <div class="checkout-status" id="checkout-status" role="status" aria-live="polite"></div>
       <button class="btn secondary" id="recheck-deposit" type="button" hidden>Check deposit again</button>
@@ -215,6 +216,10 @@
   const checkFeedback=document.getElementById('booking-check-feedback');
   const checkedTime=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit',second:'2-digit'});
   const copy=document.getElementById('studio-copy');
+  const claim=document.getElementById('studio-claim');
+  const historyLink=document.getElementById('studio-history');
+  const accountNote=document.getElementById('studio-account-note');
+  const loginPath=next=>'/login?next='+encodeURIComponent(next);
   const refresh=document.getElementById('studio-refresh');
   const timeLabel=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'});
   const dateLabel=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',weekday:'long',month:'long',day:'numeric'});
@@ -253,11 +258,19 @@
   prev.addEventListener('click',()=>moveDays(-6));
   next.addEventListener('click',()=>moveDays(6));
   renderDays();
-  let revision=0, selected=null, access=null;
+  let revision=0, selected=null, access=null, bookingId=null, bookingState=null, account=null;
+  async function fetchAccount(){
+    try{
+      const r=await fetch('/api/portal-auth',{cache:'no-store',credentials:'same-origin'});
+      account=r.ok?(await r.json()).user:null;
+      if(account?.email)accountNote.textContent='This booking will be saved to '+account.email+'.';
+    }catch{}
+  }
+  const accountReady=fetchAccount();
   async function send(data,signal){
     const r=await fetch('/api/retail-studio-booking',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),signal});
     const info=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(info.error||'Studio booking is temporarily unavailable.');
+    if(!r.ok)throw Object.assign(new Error(info.error||'Studio booking is temporarily unavailable.'),{status:r.status});
     return info;
   }
   async function showAvailability(){
@@ -277,7 +290,7 @@
       for(const slot of openings){
         const button=document.createElement('button');
         button.type='button';button.className='btn secondary';
-        button.textContent=timeLabel.format(new Date(slot.start));
+        button.textContent=timeLabel.format(new Date(slot.start));button.dataset.start=slot.start;
         button.setAttribute('aria-pressed','false');
         button.addEventListener('click',()=>{
           for(const old of slots.children)old.setAttribute('aria-pressed',String(old===button));
@@ -294,7 +307,12 @@
   }
   const linkFor=key=>new URL('/book#request='+key,location.origin);
   function showBooking(data){
-    paymentTitle.textContent='Booking request status';
+    bookingState=data.status;
+    refresh.hidden=data.status!=='paid';
+    claim.hidden=!access||Boolean(bookingId);
+    copy.hidden=!access||Boolean(bookingId);
+    historyLink.hidden=!bookingId&&data.status!=='paid';
+    paymentTitle.textContent=data.status==='paid'?'4 · Booking status':'Booking request received';
     stripe.hidden=true;
     stripe.removeAttribute('href');
     if(data.hours){hours.value=String(data.hours);render();}
@@ -306,6 +324,8 @@
       paymentTitle.textContent='3 · Pay your 50% deposit';
       stripe.href=url.href;stripe.textContent='Pay '+money(data.deposit)+' Deposit on Stripe';stripe.hidden=false;
       paymentNote.textContent=detail+'Your time is confirmed. Pay the deposit to secure your session.';
+    }else if(data.status==='paid'){
+      paymentNote.textContent=detail+'Deposit paid. Your studio booking is confirmed.';
     }else if(data.status==='declined'||data.status==='expired'){
       paymentNote.textContent=detail+'This request is no longer available. Choose a new date and time.';
       const a=document.createElement('a');a.textContent='Start a new booking';a.href='/book';paymentNote.append(' ',a);
@@ -313,22 +333,24 @@
       paymentNote.textContent=detail+'Awaiting studio confirmation. No payment is due yet. The deposit button will appear here once the studio confirms your time.';
     }
   }
-  async function checkBooking(){
-    if(refresh.disabled||!access)return;
+  async function checkBooking(quiet=false){
+    if(refresh.disabled||(!access&&!bookingId))return;
+    quiet=quiet===true;
     refresh.disabled=true;
     refresh.textContent='Checking…';
-    checkFeedback.textContent='Checking your booking status…';
+    if(!quiet)checkFeedback.textContent='Checking your booking status…';
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),10000);
     try{
-      const data=await send({action:'status',access},controller.signal);
+      const data=await send(bookingId?{action:'status',id:bookingId}:{action:'status',access},controller.signal);
       showBooking(data);
-      const summary=data.status==='ready'?'Deposit is ready.':
+      const summary=data.status==='paid'?'Deposit paid and booking confirmed.':data.status==='ready'?'Deposit is ready.':
         data.status==='declined'?'The request was declined.':
         data.status==='expired'?'The request expired.':'Still awaiting studio confirmation.';
-      checkFeedback.textContent=summary+' Last checked at '+checkedTime.format(new Date())+' CT.';
+      if(!quiet)checkFeedback.textContent=summary+' Last checked at '+checkedTime.format(new Date())+' CT.';
     }catch(error){
-      checkFeedback.textContent=error.name==='AbortError'?'The status check timed out. Try again.':
+      if(error.status===401&&bookingId){location.assign(loginPath('/book?booking='+bookingId));return;}
+      if(!quiet||bookingState===null)checkFeedback.textContent=error.name==='AbortError'?'The status check timed out. Try again.':
         error.message==='Request not found.'?'This booking link could not be found. Open the original private link.':
         'Could not refresh your booking status. Try again.';
     }finally{
@@ -343,25 +365,57 @@
     if(date.value<first||date.value>civil(first,5))first=date.value;
     renderDays();showAvailability();
   });
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&access&&stripe.hidden)checkBooking();});
+  function updateWhenOpen(){
+    if(!document.hidden&&(access||bookingId)&&['requested','ready'].includes(bookingState))checkBooking(true);
+  }
+  document.addEventListener('visibilitychange',updateWhenOpen);
+  window.addEventListener('focus',updateWhenOpen);
+  setInterval(updateWhenOpen,20000);
   form.addEventListener('submit',async e=>{
     e.preventDefault();
     if(!selected)return;
+    const chosen=selected;
+    await accountReady;
+    if(selected!==chosen)return;
+    const returnTo='/book?'+new URLSearchParams({hours:hours.value,date:date.value,slot:selected.start});
+    if(!account?.id){location.assign(loginPath(returnTo));return;}
     const submit=form.querySelector('button[type=submit]');
     submit.disabled=true;date.disabled=true;hours.disabled=true;calendar.inert=true;status.textContent='Sending booking request…';
     try{
-      const data=await send({action:'request',name:document.getElementById('studio-name').value,email:document.getElementById('studio-email').value,extra:document.getElementById('studio-extra').value,start:selected.start,hours:Number(hours.value)});
-      access=data.access;
-      history.replaceState(null,'',linkFor(access));
+      const data=await send({action:'request',name:document.getElementById('studio-name').value,extra:document.getElementById('studio-extra').value,start:chosen.start,hours:Number(hours.value)});
+      bookingId=data.id;
+      history.replaceState(null,'','/book?booking='+bookingId);
       showBooking(data);
       status.textContent='';
       payment.scrollIntoView({block:'start'});
     }catch(error){
+      if(error.status===401){location.assign(loginPath(returnTo));return;}
       status.textContent=error.message;
       hours.disabled=false;date.disabled=false;calendar.inert=false;
     }finally{submit.disabled=false;}
   });
-  refresh.addEventListener('click',checkBooking);
+  refresh.addEventListener('click',()=>checkBooking());
+  async function linkGuest(){
+    if(!access)return;
+    await accountReady;
+    if(!account?.id){
+      try{sessionStorage.setItem('studio-claim-resume',access);}catch{
+        checkFeedback.textContent='Sign in from Client Portal, then reopen this private booking link.';return;
+      }
+      location.assign(loginPath('/book?resume=1'));return;
+    }
+    claim.disabled=true;
+    try{
+      const data=await send({action:'claim',access});
+      bookingId=data.id;access=null;
+      try{sessionStorage.removeItem('studio-claim-resume');}catch{}
+      history.replaceState(null,'','/book?booking='+bookingId);
+      showBooking(data);
+      checkFeedback.textContent='Booking linked to your account.';
+    }catch(e){checkFeedback.textContent=e.message;}
+    finally{claim.disabled=false;}
+  }
+  claim.addEventListener('click',linkGuest);
   copy.addEventListener('click',async()=>{
     if(!access)return;
     try{await navigator.clipboard.writeText(linkFor(access).href);status.textContent='Private booking link copied.';}
@@ -426,11 +480,28 @@
   }
 
   render();
-  const saved=new URLSearchParams(location.hash.slice(1)).get('request');
-  if(/^[A-Za-z0-9_-]{43}$/.test(saved||'')){
-    access=saved;hours.disabled=true;calendar.hidden=true;payment.hidden=false;paymentNote.textContent='Checking booking status…';
-    checkBooking();
-  }else if(query.get('checkout')!=='success')showAvailability();
+  let saved=new URLSearchParams(location.hash.slice(1)).get('request');
+  if(query.get('resume')==='1'&&!saved){
+    try{saved=sessionStorage.getItem('studio-claim-resume');}catch{}
+  }
+  const savedId=query.get('booking');
+  if(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(savedId||'')){
+    bookingId=savedId;
+    hours.disabled=true;calendar.hidden=true;payment.hidden=false;paymentNote.textContent='Loading your booking…';
+    checkBooking(true);
+  }else if(/^[A-Za-z0-9_-]{43}$/.test(saved||'')){
+    access=saved;hours.disabled=true;calendar.hidden=true;payment.hidden=false;paymentNote.textContent='Loading your booking…';
+    checkBooking(true).then(()=>{if(query.get('resume')==='1')linkGuest();});
+  }else if(query.get('checkout')!=='success'){
+    const preferredHours=query.get('hours'),preferredDate=query.get('date');
+    if([...hours.options].some(o=>o.value===preferredHours))hours.value=preferredHours;
+    if(preferredDate>=date.min&&preferredDate<=date.max){date.value=preferredDate;first=preferredDate;renderDays();}
+    render();
+    showAvailability().then(()=>{
+      const preferred=query.get('slot');
+      if(preferred)for(const b of slots.children)if(b.dataset.start===preferred){b.click();break;}
+    });
+  }
 })();
 </script>
 <script type="module" src="/site-navigation.mjs"></script>

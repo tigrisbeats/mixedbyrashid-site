@@ -33,6 +33,12 @@
 </header>
 
 <div id="private-tools"></div>
+<section class="portal-panel" id="studio-bookings" aria-labelledby="studio-bookings-title" hidden>
+ <div class="section-kicker">Recording</div><h2 id="studio-bookings-title">My studio bookings</h2>
+ <p id="studio-bookings-count" role="status">Loading studio bookings…</p>
+ <div class="action-list" id="studio-bookings-list"></div>
+ <p><a class="btn secondary" href="/book">Book another session</a></p>
+</section>
 <div id="errorBox" class="error-box hidden"></div>
 <section id="emptyState" class="portal-panel empty-state hidden"><h2>No paid projects yet</h2><p>Use the same email at checkout and in your portal account. If you just paid, refresh your projects in a moment while payment is verified.</p><a class="btn" href="/#services">Choose a service</a></section>
 
@@ -211,6 +217,7 @@ document.getElementById('refreshProjects').addEventListener('click',async event=
 });
 loadProjects().catch(e=>showError(e.message));
 </script>
+<script type="module" src="/client-studio-bookings.mjs"></script>
 <script type="module" src="/owner-shortcut.mjs"></script>
 <script type="module" src="/site-navigation.mjs"></script>
 </body>

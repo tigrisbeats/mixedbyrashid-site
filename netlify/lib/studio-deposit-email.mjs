@@ -45,7 +45,7 @@ export async function deliverStudioDepositEmail(id,{db=getDb,config=depositEmail
  const sql=db();
  // Claim once before external delivery. A timeout or a crash must not send twice.
  const [row]=await sql`UPDATE retail_studio_requests SET deposit_email_attempted_at=now()
-  WHERE id=${id} AND status='ready' AND starts_at>now() AND invoice_url IS NOT NULL
+  WHERE id=${id} AND status='ready' AND starts_at>now() AND (invoice_url IS NOT NULL OR account_user_id IS NOT NULL)
     AND account_user_id IS NOT NULL AND deposit_paid_at IS NULL AND invoice_voided_at IS NULL
     AND deposit_email_queued_at>now()-interval '24 hours' AND deposit_email_attempted_at IS NULL
   RETURNING id,customer_email,starts_at,ends_at,session_hours,invoice_url,account_user_id`;

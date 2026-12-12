@@ -72,8 +72,14 @@ export function makeGoogleCalendarReadToken({clientId,clientSecret,refreshToken,
  };
 }
 
-// Exact provider credentials only. Reject a delegated user subject and grant no write scope.
-export function makeGoogleCalendarServiceAccountToken({clientEmail,privateKey,fetchImpl=fetch}={}){
+// Use the read-only scope for all callers except the separate retail hold writer.
+export function makeGoogleCalendarServiceAccountToken(options){
+ return makeServiceAccountToken(options,SCOPE);
+}
+export function makeGoogleRetailCalendarHoldToken(options){
+ return makeServiceAccountToken(options,'https://www.googleapis.com/auth/calendar.events');
+}
+function makeServiceAccountToken({clientEmail,privateKey,fetchImpl=fetch}={},scope){
  let key,cached=null,expires=0;
  if(typeof clientEmail==='string' && /^[a-z0-9._-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$/.test(clientEmail)
     && typeof privateKey==='string' && privateKey.length<=16384){
@@ -88,7 +94,7 @@ export function makeGoogleCalendarServiceAccountToken({clientEmail,privateKey,fe
   try{
    const iat=Math.floor(Date.now()/1000);
    const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
-   const claims={iss:clientEmail,scope:SCOPE,aud:TOKEN_URL,iat,exp:iat+300};
+   const claims={iss:clientEmail,scope,aud:TOKEN_URL,iat,exp:iat+300};
    const data=encode({alg:'RS256',typ:'JWT'})+'.'+encode(claims);
    const assertion=data+'.'+sign('RSA-SHA256',Buffer.from(data),key).toString('base64url');
    const body=new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion});
@@ -96,7 +102,7 @@ export function makeGoogleCalendarServiceAccountToken({clientEmail,privateKey,fe
     signal:signal??AbortSignal.timeout(8000),headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'}});
    if(!r.ok)return null;
    const d=await r.json();
-   if(String(d.token_type).toLowerCase()!=='bearer'||(d.scope!==undefined&&d.scope!==SCOPE)||
+   if(String(d.token_type).toLowerCase()!=='bearer'||(d.scope!==undefined&&d.scope!==scope)||
       typeof d.access_token!=='string'||!/^[A-Za-z0-9._~-]+$/.test(d.access_token)||
       !Number.isInteger(d.expires_in)||d.expires_in<=0||d.expires_in>3600)return null;
    cached=d.access_token;expires=Date.now()+Math.max(0,d.expires_in-90)*1000;
@@ -107,10 +113,10 @@ export function makeGoogleCalendarServiceAccountToken({clientEmail,privateKey,fe
 
 // Use only when the owner confirms this exact calendar is the one availability ledger for all channels.
 // This is an occupancy-only screen before owner review, not Calendly bookability or a reservation.
-export function makeGoogleStudioConflictReader({calendarId,getAccessToken,fetchImpl=fetch}={}){
+export function makeGoogleStudioConflictReader({calendarId,getAccessToken,fetchImpl=fetch,maxDurationMs=14400000}={}){
  return async ({start,end}={})=>{
   const a=time(start),b=time(end);
-  if(!calendarOk(calendarId)||typeof getAccessToken!=='function'||![a,b].every(Number.isFinite)||b<=a||b-a>14400000)return unavailable();
+  if(!calendarOk(calendarId)||typeof getAccessToken!=='function'||![a,b].every(Number.isFinite)||b<=a||b-a>maxDurationMs)return unavailable();
   const from=a-1800000,to=b+1800000;
   try{
    const signal=AbortSignal.timeout(8000),token=await getAccessToken({signal});

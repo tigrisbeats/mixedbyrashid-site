@@ -101,13 +101,14 @@
         <p class="smallprint">No charge yet. We’ll verify your time before making the deposit available.</p>
       </form>
       <section class="studio-step" id="studio-payment" hidden aria-labelledby="payment-title">
-        <h3 id="payment-title">3 · Pay your 50% deposit</h3>
-        <p id="payment-note" role="status"></p>
+        <h3 id="payment-title">Booking request status</h3>
+        <p id="payment-note"></p>
         <div class="studio-actions">
           <a id="studio-stripe" class="btn primary" rel="noreferrer" hidden>Pay Securely on Stripe</a>
           <button id="studio-refresh" class="btn secondary" type="button">Check Booking Status</button>
           <button id="studio-copy" class="btn secondary" type="button">Copy Private Booking Link</button>
         </div>
+        <p id="booking-check-feedback" role="status" aria-live="polite" aria-atomic="true"></p>
         <p class="smallprint">Keep your private link handy. The deposit is non-refundable and the remaining balance is due at your session.</p>
       </section>
       <div class="checkout-status" id="checkout-status" role="status" aria-live="polite"></div>
@@ -210,6 +211,9 @@
   const payment=document.getElementById('studio-payment');
   const stripe=document.getElementById('studio-stripe');
   const paymentNote=document.getElementById('payment-note');
+  const paymentTitle=document.getElementById('payment-title');
+  const checkFeedback=document.getElementById('booking-check-feedback');
+  const checkedTime=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit',second:'2-digit'});
   const copy=document.getElementById('studio-copy');
   const refresh=document.getElementById('studio-refresh');
   const timeLabel=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'});
@@ -250,8 +254,8 @@
   next.addEventListener('click',()=>moveDays(6));
   renderDays();
   let revision=0, selected=null, access=null;
-  async function send(data){
-    const r=await fetch('/api/retail-studio-booking',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+  async function send(data,signal){
+    const r=await fetch('/api/retail-studio-booking',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),signal});
     const info=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(info.error||'Studio booking is temporarily unavailable.');
     return info;
@@ -290,6 +294,7 @@
   }
   const linkFor=key=>new URL('/book#request='+key,location.origin);
   function showBooking(data){
+    paymentTitle.textContent='Booking request status';
     stripe.hidden=true;
     stripe.removeAttribute('href');
     if(data.hours){hours.value=String(data.hours);render();}
@@ -298,22 +303,39 @@
     if(data.status==='ready'){
       const url=new URL(data.checkout);
       if(url.origin!=='https://invoice.stripe.com')throw new Error('Deposit link is unavailable.');
+      paymentTitle.textContent='3 · Pay your 50% deposit';
       stripe.href=url.href;stripe.textContent='Pay '+money(data.deposit)+' Deposit on Stripe';stripe.hidden=false;
       paymentNote.textContent=detail+'Your time is confirmed. Pay the deposit to secure your session.';
     }else if(data.status==='declined'||data.status==='expired'){
       paymentNote.textContent=detail+'This request is no longer available. Choose a new date and time.';
       const a=document.createElement('a');a.textContent='Start a new booking';a.href='/book';paymentNote.append(' ',a);
     }else{
-      paymentNote.textContent=detail+'Request received. The 50% deposit becomes available here after MixedByRashid confirms your time.';
+      paymentNote.textContent=detail+'Awaiting studio confirmation. No payment is due yet. The deposit button will appear here once the studio confirms your time.';
     }
   }
   async function checkBooking(){
-    if(refresh.disabled)return;
+    if(refresh.disabled||!access)return;
     refresh.disabled=true;
-    try{showBooking(await send({action:'status',access}));}
-    catch(e){
-      if(stripe.hidden)paymentNote.textContent=e.message;
-    }finally{refresh.disabled=false;}
+    refresh.textContent='Checking…';
+    checkFeedback.textContent='Checking your booking status…';
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),10000);
+    try{
+      const data=await send({action:'status',access},controller.signal);
+      showBooking(data);
+      const summary=data.status==='ready'?'Deposit is ready.':
+        data.status==='declined'?'The request was declined.':
+        data.status==='expired'?'The request expired.':'Still awaiting studio confirmation.';
+      checkFeedback.textContent=summary+' Last checked at '+checkedTime.format(new Date())+' CT.';
+    }catch(error){
+      checkFeedback.textContent=error.name==='AbortError'?'The status check timed out. Try again.':
+        error.message==='Request not found.'?'This booking link could not be found. Open the original private link.':
+        'Could not refresh your booking status. Try again.';
+    }finally{
+      clearTimeout(timeout);
+      refresh.textContent='Check Booking Status';
+      refresh.disabled=false;
+    }
   }
   hours.addEventListener('change',()=>{render();showAvailability();});
   date.addEventListener('change',()=>{

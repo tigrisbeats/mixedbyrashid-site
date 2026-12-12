@@ -1,4 +1,5 @@
 import {portalUser,verifyPortalMutation} from '../lib/auth.mjs';
+import {additionalLiveOwnerIds} from '../lib/owner-workspace-access.mjs';
 import {masteringDb} from '../lib/mastering-db.mjs';
 import {masteringRuntimeConfig} from '../lib/mastering-config.mjs';
 import {r2Config,createMemberR2Storage} from '../lib/member-r2-storage.mjs';
@@ -8,7 +9,7 @@ const env=k=>Netlify.env.get(k);
 export function resolveMemberSongStaff(mode,env){
  const prefix=['test','live'].includes(mode)?'MIX_MASTER_'+mode.toUpperCase()+'_':null;
  const ownerId=prefix?String(env(prefix+'STAFF_OWNER_ID')||'').trim():'';
- return {mode,ownerId,enabled:Boolean(ownerId&&ownerId.length<=160&&env(prefix+'STAFF_API_ENABLED')==='true')};
+ return {mode,ownerId,additionalOwnerIds:mode==='live'?additionalLiveOwnerIds(env):[],enabled:Boolean(ownerId&&ownerId.length<=160&&env(prefix+'STAFF_API_ENABLED')==='true')};
 }
 const settings=()=>resolveMemberSongStaff(masteringRuntimeConfig().mode,env);
 const r2=mode=>createMemberR2Storage(r2Config(mode,env));
@@ -24,7 +25,7 @@ export function memberSongStaffHandler({getSettings=settings,identity=portalUser
    if(!c.enabled||!['test','live'].includes(c.mode))return json(503,{error:'Member production queue unavailable.'});
    // Exact Identity owner only. Generic admin, staff role, and verified-email
    // aliases never grant visibility or R2 signing access.
-   if(!c.ownerId||owner.id!==c.ownerId)return json(403,{error:'The studio owner is required.'});
+   if(owner.id!==c.ownerId&&!(c.mode==='live'&&c.additionalOwnerIds?.includes(owner.id)))return json(403,{error:'The studio owner is required.'});
    if(request.method==='GET'){
     const input=new URL(request.url).searchParams;
     const raw=input.get('offset');

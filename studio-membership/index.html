@@ -5,7 +5,13 @@
 <a class="site-skip" href="#main-content">Skip to Studio requests</a>
 <header class="site-header site-shell">
 <div class="site-header-top"><a class="site-brand" href="/" aria-label="MixedByRashid home">MIXED<span>BY</span>RASHID</a><a class="site-book" href="/book">Book Studio</a></div>
-<nav class="site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/#services">Services</a><a href="/mastering-lab/">Mastering Lab</a><a href="/memberships/">Memberships</a><a href="/beats">Beat Store</a><a href="/#credits">Credits</a><a href="/#testimonials">Reviews</a><a href="/#process">How it works</a><a href="/#faq">FAQ</a><a href="/policies">Policies</a><a href="/#contact">Contact</a><a href="/client">Client Portal</a></nav>
+<nav class="site-nav" aria-label="Main navigation">
+  <a href="/">Home</a>
+  <details class="site-nav-group"><summary>Services</summary><div class="site-nav-dropdown"><a href="/#services">Services</a><a href="/mastering-lab/">Mastering Lab</a><a href="/memberships/">Memberships</a></div></details>
+  <details class="site-nav-group"><summary>Explore</summary><div class="site-nav-dropdown"><a href="/beats">Beat Store</a><a href="/#credits">Credits</a><a href="/#testimonials">Reviews</a></div></details>
+  <details class="site-nav-group"><summary>Help</summary><div class="site-nav-dropdown"><a href="/#process">How it works</a><a href="/#faq">FAQ</a><a href="/policies">Policies</a><a href="/#contact">Contact</a></div></details>
+  <a href="/client">Client Portal</a>
+</nav>
 </header>
 <main class="shell studio-panel" id="main-content">
 <h1>Studio requests</h1><p id="instructions">Pick a studio time in Dallas local time. A request is not a reservation. No deposit is charged for a covered member session.</p>
@@ -19,5 +25,6 @@
 <section id="requests" aria-label="Studio requests"></section>
 <section id="studio-songs" aria-label="Included Studio songs" hidden><h2>Included Studio songs</h2>
 <p id="studio-songs-status" role="status" aria-live="polite"></p><div id="studio-songs-list"></div></section>
-</main><script type="module" src="./requests.mjs"></script></body>
+</main><script type="module" src="./requests.mjs"></script><script type="module" src="/site-navigation.mjs"></script>
+</body>
 </html>

@@ -143,11 +143,11 @@ export function studioCalendarRequestCode(requestId){
 
 // Optional ergonomic lookup. A code only discovers the exact provider event ID; it is NOT proof.
 // Call makeGoogleStudioBlockVerifier with the returned ID and the trusted stored slot afterward.
-export function makeGoogleStudioRequestCodeLookup({calendarId,getAccessToken,fetchImpl=fetch}={}){
+export function makeGoogleStudioRequestCodeLookup({calendarId,getAccessToken,fetchImpl=fetch,maxDurationMs=14400000}={}){
  return async ({requestId,startsAt,endsAt}={})=>{
   const code=studioCalendarRequestCode(requestId),a=time(startsAt),b=time(endsAt);
   if(!calendarOk(calendarId)||typeof getAccessToken!=='function'||!code||
-     ![a,b].every(Number.isFinite)||b<=a||b-a>14400000)return unavailable();
+     ![a,b].every(Number.isFinite)||b<=a||b-a>maxDurationMs)return unavailable();
   try{
    const signal=AbortSignal.timeout(8000),token=await getAccessToken({signal});
    if(typeof token!=='string'||!token.trim())return unavailable();

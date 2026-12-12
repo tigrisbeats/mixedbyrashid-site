@@ -22,8 +22,16 @@
 .schedule-gate{display:none}
 .schedule-gate.show{display:block}
 .schedule-actions{display:flex;gap:10px;flex-wrap:wrap}
-#recheck-deposit[hidden],#regular-schedule[hidden],#extended-schedule[hidden]{display:none}
-#studio-slots{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+[hidden]{display:none!important}
+#studio-slots,#studio-days,.studio-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.studio-step{margin-top:12px;padding-top:14px;border-top:1px solid var(--line)}
+.studio-step label{display:block;margin:12px 0 5px}
+.studio-step input{display:block;width:100%;max-width:340px}
+.studio-step button[type=submit]{margin-top:14px}
+#studio-days{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:12px}
+#studio-days button{padding:8px 3px;min-height:45px;text-align:center}
+#studio-slots [aria-pressed=true],#studio-days [aria-pressed=true]{border-color:#eebe73;background:#442e1c;color:#fff}
+.studio-step .studio-trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 @media(max-width:840px){.booking-builder{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="/site-chrome.css">
@@ -45,13 +53,13 @@
 <section class="hero shell">
 <div class="eyebrow">Dallas, Texas • Studio Booking</div>
 <h1>BOOK YOUR STUDIO SESSION.</h1>
-<p class="lede">Studio time is $60/hour with a 2-hour minimum. Choose your date and time before paying. Please book at least 24 hours in advance.</p>
+<p class="lede">Studio time is $60/hour with a 2-hour minimum. Pick your length, choose an available date and time, then pay your deposit once the studio confirms. No same-day bookings.</p>
 </section>
 
 <section class="section shell">
 <div class="booking-builder">
   <div class="panel">
-    <h3>Choose your session</h3>
+    <h3>1 · Choose your session length</h3>
     <div class="booking-control">
       <label for="hours">Session length</label>
       <select id="hours">
@@ -68,18 +76,40 @@
         <option value="12">12 hours</option>
       </select>
 
-      <div class="deposit-note">A non-refundable 50% deposit is requested after your date and time are confirmed. The rest is due at the session. A 30-minute buffer separates studio sessions.</div>
-      <div id="regular-schedule">
-        <p id="regular-copy">Choose the matching duration in the live calendar. Unavailable times cannot be selected. After picking a slot, watch your email for the deposit request.</p>
-        <a class="btn primary" href="https://calendly.com/tigrisbeats/mixedbyrashid-studio-time" target="_blank" rel="noopener">See Available Dates &amp; Times</a>
+      <div class="studio-step" id="booking-calendar">
+        <h3>2 · Choose a date and time</h3>
+        <p>Dallas time. Book at least 24 hours ahead.</p>
+        <label for="studio-date">Select a date</label>
+        <input id="studio-date" type="date" aria-describedby="slot-note">
+        <div id="studio-days" aria-label="Choose a day"></div>
+        <div class="studio-actions">
+          <button id="studio-prev" class="btn secondary" type="button">Previous days</button>
+          <button id="studio-next" class="btn secondary" type="button">Next days</button>
+        </div>
+        <p id="slot-note" role="status" aria-live="polite"></p>
+        <div id="studio-slots" role="group" aria-label="Available start times"></div>
+        <p id="selected-slot" hidden></p>
       </div>
-      <div id="extended-schedule" hidden>
-        <p>Check openings for your full session in Dallas time. Choose a date and time to request it. No payment is taken when you send a request.</p>
-        <label for="studio-date">Date (Dallas time)</label>
-        <input id="studio-date" type="date">
-        <div id="studio-slots"></div>
-        <a class="btn secondary" id="custom-session" href="mailto:Tigrisbeats@gmail.com?subject=Extended%20studio%20availability">Ask about other dates</a>
-      </div>
+      <form class="studio-step" id="studio-request" hidden>
+        <h3>Confirm your selection</h3>
+        <label for="studio-name">Your name</label>
+        <input id="studio-name" autocomplete="name" required maxlength="100">
+        <label for="studio-email">Email for your booking</label>
+        <input id="studio-email" type="email" autocomplete="email" required maxlength="254">
+        <label class="studio-trap" aria-hidden="true">Leave this blank<input tabindex="-1" autocomplete="off" id="studio-extra"></label>
+        <button type="submit" class="btn primary">Confirm Date &amp; Time</button>
+        <p class="smallprint">No charge yet. We’ll verify your time before making the deposit available.</p>
+      </form>
+      <section class="studio-step" id="studio-payment" hidden aria-labelledby="payment-title">
+        <h3 id="payment-title">3 · Pay your 50% deposit</h3>
+        <p id="payment-note" role="status"></p>
+        <div class="studio-actions">
+          <a id="studio-stripe" class="btn primary" rel="noreferrer" hidden>Pay Securely on Stripe</a>
+          <button id="studio-refresh" class="btn secondary" type="button">Check Booking Status</button>
+          <button id="studio-copy" class="btn secondary" type="button">Copy Private Booking Link</button>
+        </div>
+        <p class="smallprint">Keep your private link handy. The deposit is non-refundable and the remaining balance is due at your session.</p>
+      </section>
       <div class="checkout-status" id="checkout-status" role="status" aria-live="polite"></div>
       <button class="btn secondary" id="recheck-deposit" type="button" hidden>Check deposit again</button>
     </div>
@@ -152,7 +182,7 @@
         url: 'https://calendly.com/tigrisbeats/mixedbyrashid-studio-time',
         label: 'Choose Date & Time',
         title: '2 • Choose your date and time',
-        copy: 'Your deposit checkout is complete. Choose the matching 2–5 hour duration on the scheduling page.',
+        copy: 'Your previous deposit was verified. Choose the matching 2–5 hour duration. Do not pay a second deposit.',
         external: true
       };
     }
@@ -171,56 +201,158 @@
     };
   }
 
-  const regular = document.getElementById('regular-schedule');
-  const extended = document.getElementById('extended-schedule');
-  const date = document.getElementById('studio-date');
-  const slots = document.getElementById('studio-slots');
-  const contact = document.getElementById('custom-session');
-  const timeLabel = new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'});
-  const dateLabel = new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',weekday:'long',month:'long',day:'numeric',year:'numeric'});
-  const studioDay = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago'});
-  date.min = studioDay.format(Date.now()+86400000);
-  date.max = studioDay.format(Date.now()+30*86400000);
-  let revision=0;
-  const mail = (subject,body) => 'mailto:Tigrisbeats@gmail.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
-  async function showAvailability(){
-    const current=++revision, duration=Number(hours.value), day=date.value;
-    regular.hidden=duration>5;
-    extended.hidden=duration<=5;
-    document.getElementById('regular-copy').textContent='Select '+duration+' hours in the live calendar. After picking a slot, watch your email for the deposit request.';
-    slots.replaceChildren();
-    status.textContent='';
-    contact.href=mail('Studio availability for '+duration+' hours','Hi Rashid, do you have an opening for a '+duration+'-hour studio session? My preferred dates/times (Dallas time, at least 24 hours ahead) are:');
-    if(duration<=5||!day||!date.reportValidity())return;
-    status.textContent='Checking studio availability…';
-    try{
-      const response=await fetch('/api/studio-opening-times?'+new URLSearchParams({date:day,hours:String(duration)}),{cache:'no-store'});
-      if(!response.ok)throw new Error();
-      const {openings}=await response.json();
-      if(current!==revision)return;
-      status.textContent=openings.length?'Choose an open time to request. It is not reserved until Rashid confirms.':'No openings for '+duration+' hours on this date. Choose another date or ask Rashid about custom hours.';
-      for(const {start,end} of openings){
-        const label=timeLabel.format(new Date(start))+' to '+timeLabel.format(new Date(end))+' CT';
-        const link=document.createElement('a');
-        link.className='btn secondary';
-        link.textContent='Request '+label;
-        link.href=mail('Confirm '+duration+'-hour studio session','Hi Rashid, please confirm the following slot before sending the 50% deposit request.\n\n'+dateLabel.format(new Date(start))+' | '+label+' | '+duration+' hours\n\nName:\nPhone:');
-        slots.append(link);
-      }
-    }catch{
-      if(current===revision)status.textContent='Live availability could not be checked. Ask Rashid to confirm a date and time before paying.';
+  const calendar=document.getElementById('booking-calendar');
+  const date=document.getElementById('studio-date');
+  const slots=document.getElementById('studio-slots');
+  const note=document.getElementById('slot-note');
+  const selectedSlot=document.getElementById('selected-slot');
+  const form=document.getElementById('studio-request');
+  const payment=document.getElementById('studio-payment');
+  const stripe=document.getElementById('studio-stripe');
+  const paymentNote=document.getElementById('payment-note');
+  const copy=document.getElementById('studio-copy');
+  const refresh=document.getElementById('studio-refresh');
+  const timeLabel=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'});
+  const dateLabel=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',weekday:'long',month:'long',day:'numeric'});
+  const studioDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago'});
+  const describe=slot=>dateLabel.format(new Date(slot.start))+' · '+timeLabel.format(new Date(slot.start))+' to '+timeLabel.format(new Date(slot.end))+' CT';
+  date.min=studioDay.format(Date.now()+86400000);
+  date.max=studioDay.format(Date.now()+30*86400000);
+  date.value=date.min;
+  const days=document.getElementById('studio-days');
+  const prev=document.getElementById('studio-prev');
+  const next=document.getElementById('studio-next');
+  const utcDay=key=>Date.parse(key+'T12:00:00Z');
+  const civil=(key,n)=>new Date(utcDay(key)+n*86400000).toISOString().slice(0,10);
+  const shortDay=new Intl.DateTimeFormat('en-US',{weekday:'short',day:'numeric',timeZone:'UTC'});
+  let first=date.min;
+  function renderDays(){
+    days.replaceChildren();
+    prev.disabled=first<=date.min;
+    next.disabled=civil(first,6)>date.max;
+    for(let i=0;i<6;i++){
+      const key=civil(first,i);
+      if(key>date.max)break;
+      const day=document.createElement('button');
+      day.type='button';day.className='btn secondary';day.textContent=shortDay.format(utcDay(key));
+      day.setAttribute('aria-label',dateLabel.format(utcDay(key)));
+      day.setAttribute('aria-pressed',String(date.value===key));
+      day.addEventListener('click',()=>{date.value=key;renderDays();showAvailability();});
+      days.append(day);
     }
   }
+  function moveDays(n){
+    const candidate=civil(first,n);
+    first=candidate<date.min?date.min:candidate;
+    date.value=first;renderDays();showAvailability();
+  }
+  prev.addEventListener('click',()=>moveDays(-6));
+  next.addEventListener('click',()=>moveDays(6));
+  renderDays();
+  let revision=0, selected=null, access=null;
+  async function send(data){
+    const r=await fetch('/api/retail-studio-booking',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+    const info=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(info.error||'Studio booking is temporarily unavailable.');
+    return info;
+  }
+  async function showAvailability(){
+    const current=++revision, duration=Number(hours.value), day=date.value;
+    selected=null;
+    selectedSlot.hidden=true;
+    form.hidden=true;
+    slots.replaceChildren();
+    if(!day||!date.reportValidity())return;
+    note.textContent='Checking the studio calendar…';
+    try{
+      const res=await fetch('/api/studio-opening-times?'+new URLSearchParams({date:day,hours:String(duration)}),{cache:'no-store'});
+      if(!res.ok)throw new Error();
+      const {openings}=await res.json();
+      if(current!==revision)return;
+      note.textContent=openings.length?'Choose an available start time.':'No times available for this length. Try another date or a shorter session.';
+      for(const slot of openings){
+        const button=document.createElement('button');
+        button.type='button';button.className='btn secondary';
+        button.textContent=timeLabel.format(new Date(slot.start));
+        button.setAttribute('aria-pressed','false');
+        button.addEventListener('click',()=>{
+          for(const old of slots.children)old.setAttribute('aria-pressed',String(old===button));
+          selected=slot;
+          selectedSlot.textContent=describe(slot);
+          selectedSlot.hidden=false;form.hidden=false;
+          status.textContent='';
+        });
+        slots.append(button);
+      }
+    }catch{
+      if(current===revision)note.textContent='Live availability could not be checked. Try again shortly. No payment was taken.';
+    }
+  }
+  const linkFor=key=>new URL('/book#request='+key,location.origin);
+  function showBooking(data){
+    stripe.hidden=true;
+    stripe.removeAttribute('href');
+    if(data.hours){hours.value=String(data.hours);render();}
+    hours.disabled=true;calendar.hidden=true;form.hidden=true;payment.hidden=false;
+    const detail=data.start?describe(data)+'. ':'';
+    if(data.status==='ready'){
+      const url=new URL(data.checkout);
+      if(url.origin!=='https://invoice.stripe.com')throw new Error('Deposit link is unavailable.');
+      stripe.href=url.href;stripe.textContent='Pay '+money(data.deposit)+' Deposit on Stripe';stripe.hidden=false;
+      paymentNote.textContent=detail+'Your time is confirmed. Pay the deposit to secure your session.';
+    }else if(data.status==='declined'||data.status==='expired'){
+      paymentNote.textContent=detail+'This request is no longer available. Choose a new date and time.';
+      const a=document.createElement('a');a.textContent='Start a new booking';a.href='/book';paymentNote.append(' ',a);
+    }else{
+      paymentNote.textContent=detail+'Request received. The 50% deposit becomes available here after MixedByRashid confirms your time.';
+    }
+  }
+  async function checkBooking(){
+    if(refresh.disabled)return;
+    refresh.disabled=true;
+    try{showBooking(await send({action:'status',access}));}
+    catch(e){
+      if(stripe.hidden)paymentNote.textContent=e.message;
+    }finally{refresh.disabled=false;}
+  }
   hours.addEventListener('change',()=>{render();showAvailability();});
-  date.addEventListener('change',showAvailability);
+  date.addEventListener('change',()=>{
+    if(!date.value||!date.reportValidity())return;
+    if(date.value<first||date.value>civil(first,5))first=date.value;
+    renderDays();showAvailability();
+  });
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&access&&stripe.hidden)checkBooking();});
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(!selected)return;
+    const submit=form.querySelector('button[type=submit]');
+    submit.disabled=true;date.disabled=true;hours.disabled=true;calendar.inert=true;status.textContent='Sending booking request…';
+    try{
+      const data=await send({action:'request',name:document.getElementById('studio-name').value,email:document.getElementById('studio-email').value,extra:document.getElementById('studio-extra').value,start:selected.start,hours:Number(hours.value)});
+      access=data.access;
+      history.replaceState(null,'',linkFor(access));
+      showBooking(data);
+      status.textContent='';
+      payment.scrollIntoView({block:'start'});
+    }catch(error){
+      status.textContent=error.message;
+      hours.disabled=false;date.disabled=false;calendar.inert=false;
+    }finally{submit.disabled=false;}
+  });
+  refresh.addEventListener('click',checkBooking);
+  copy.addEventListener('click',async()=>{
+    if(!access)return;
+    try{await navigator.clipboard.writeText(linkFor(access).href);status.textContent='Private booking link copied.';}
+    catch{status.textContent='Use your browser’s Share button to copy this private booking page.';}
+  });
 
   const query = new URLSearchParams(location.search);
   const recheck = document.getElementById('recheck-deposit');
   function openSchedule(paidHours, paidCents){
     hours.value = String(paidHours);
     hours.disabled = true;
-    regular.hidden = true;
-    extended.hidden = true;
+    calendar.hidden = true;
+    form.hidden = true;
     render(paidCents);
     const scheduling = schedulerFor(paidHours);
     scheduleLink.href = scheduling.url;
@@ -240,8 +372,8 @@
   }
 
   async function verifyDeposit(reference){
-    regular.hidden = true;
-    extended.hidden = true;
+    calendar.hidden = true;
+    form.hidden = true;
     recheck.hidden = true;
     status.textContent = 'Checking your deposit…';
     for (let attempt = 0; attempt < 6; attempt++) {
@@ -272,7 +404,11 @@
   }
 
   render();
-  if(!query.get('checkout')) showAvailability();
+  const saved=new URLSearchParams(location.hash.slice(1)).get('request');
+  if(/^[A-Za-z0-9_-]{43}$/.test(saved||'')){
+    access=saved;hours.disabled=true;calendar.hidden=true;payment.hidden=false;paymentNote.textContent='Checking booking status…';
+    checkBooking();
+  }else if(query.get('checkout')!=='success')showAvailability();
 })();
 </script>
 <script type="module" src="/site-navigation.mjs"></script>

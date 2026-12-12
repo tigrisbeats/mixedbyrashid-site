@@ -5,6 +5,7 @@ import {
   signup,
   verifyRequestOrigin,
 } from '@netlify/identity';
+import {recordSiteSignup} from '../lib/owner-site-alerts.mjs';
 
 const json = (status, body) => Response.json(body, {
   status,
@@ -52,6 +53,7 @@ export default async (request) => {
       const fullName = String(input.fullName || '').trim();
       if (!email || !password) return json(400, { error: 'Email and password are required.' });
       const user = await signup(email, password, fullName ? { full_name: fullName } : {});
+      await recordSiteSignup(user);
       return json(201, {
         user: publicUser(user),
         confirmation_required: true,

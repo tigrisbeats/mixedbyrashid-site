@@ -23,6 +23,11 @@
   <p>Bookings, client uploads, and delivery in one place.</p></div>
   <form method="post" action="/api/portal-logout"><button class="btn secondary" type="submit">Log out</button></form>
  </div>
+ <section class="owner-card" aria-labelledby="owner-alerts-title">
+  <h2 id="owner-alerts-title">Recent site activity</h2>
+  <p id="owner-alerts-status" role="status">Loading activity…</p>
+  <ul id="owner-alerts" class="owner-alerts" hidden></ul>
+ </section>
  <div id="owner-cards" class="owner-grid" aria-label="Owner work areas"></div>
  <section class="owner-card owner-exports" aria-labelledby="export-title">
   <h2 id="export-title">Quick Master exports</h2>

@@ -1,4 +1,5 @@
 import { signup, verifyRequestOrigin } from '@netlify/identity';
+import {recordSiteSignup} from '../lib/owner-site-alerts.mjs';
 
 function redirect(location, status = 303) {
   return new Response(null, {
@@ -19,7 +20,8 @@ export default async (request) => {
 
     if (!email || !password) return redirect('/signup?error=missing');
 
-    await signup(email, password, fullName ? { full_name: fullName } : {});
+    const user=await signup(email, password, fullName ? { full_name: fullName } : {});
+    await recordSiteSignup(user);
     return redirect('/verify-email?sent=1');
   } catch (error) {
     console.error('portal-signup', error?.message || error);

@@ -12,7 +12,7 @@ export function studioDepositEmail(row){
  const deposit=dollars.format(studioDepositCents(row.session_hours)/100);
  const link=site+'/client#studio-bookings';
  return {
-  from:{name:'MixedByRashid',address:depositEmailSender},
+  from:{name:'MixedByRashid.Netlify.app',address:depositEmailSender},
   to:row.customer_email,
   subject:'Your MixedByRashid studio deposit is ready',
   text:`Your studio time is available: ${dallasDate.format(start)}, ${dallasTime.formatRange(start,end)} CT. Sign in to My Studio Bookings to pay your ${deposit} deposit and secure the session. The remaining balance is due at the session.\n\n${link}`,

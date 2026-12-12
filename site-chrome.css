@@ -121,3 +121,26 @@ body.site-home .site-header{
   .site-header.site-menu-ready .site-auth-menu{border-top:1px solid var(--site-line)}
   .site-header.site-menu-ready .site-signout{width:100%;padding:0 .68rem}
 }
+
+/* Give the homepage one clear decision without changing the shared menu. */
+.site-home .home-hero{padding:clamp(2.75rem,7vw,5rem) 0 clamp(2.25rem,5vw,3.75rem)}
+.site-home .home-hero h1{
+  font-size:clamp(2.25rem,7.2vw,5.25rem);line-height:.98;max-width:16ch;
+  text-wrap:balance;margin:1rem auto .95rem;
+}
+.site-home .home-hero .lede{max-width:34rem;text-wrap:balance;color:var(--site-muted)}
+.site-home .home-hero .hero-actions{margin-top:1.45rem;gap:.65rem}
+.site-home .home-hero .btn{min-width:9.5rem;min-height:48px}
+.site-home #services{padding-top:clamp(1.5rem,4vw,2.75rem);border-top:1px solid var(--site-line)}
+@media(max-width:600px){
+  .site-home .home-hero h1{font-size:clamp(2.05rem,9vw,3.25rem)}
+  .site-home .home-hero .lede{font-size:1rem;max-width:28ch}
+  .site-home .home-hero .hero-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:23rem;margin-inline:auto}
+  .site-home .home-hero .btn{font-size:.9rem;min-width:0;padding:0 .45rem}
+  .site-home #services .section-head{display:block;margin-bottom:1rem}
+}
+.site-home #contact .panel{min-width:0;overflow-wrap:anywhere}
+@media(min-width:601px) and (max-width:900px){
+  .site-home .carousel-btn.prev{left:-12px}
+  .site-home .carousel-btn.next{right:-12px}
+}

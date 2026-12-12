@@ -6,9 +6,49 @@ export function closeOtherMenus(groups, keep){
  for(const group of groups) if(group!==keep) group.open=false;
 }
 
+function addMobileMenu(nav,groups){
+ const header=nav.closest('.site-header');
+ const book=header?.querySelector('.site-header-top .site-book');
+ if(!book)return;
+ const mobile=window.matchMedia('(max-width: 600px)');
+ const toggle=document.createElement('button');
+ toggle.type='button';toggle.className='site-menu-toggle';toggle.textContent='Menu';
+ nav.id=nav.id||'site-main-nav';
+ toggle.setAttribute('aria-controls',nav.id);
+ toggle.setAttribute('aria-expanded','false');
+ book.before(toggle);
+ header.classList.add('site-menu-ready');
+ const open=()=>nav.classList.contains('is-open');
+ const setOpen=(show,restore=false)=>{
+  if(restore)toggle.focus();
+  nav.classList.toggle('is-open',show);
+  toggle.setAttribute('aria-expanded',String(show));
+  if(!show)closeOtherMenus(groups);
+ };
+ toggle.addEventListener('click',()=>setOpen(!open()));
+ header.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||!mobile.matches||!open())return;
+  event.preventDefault();setOpen(false,true);
+ });
+ nav.addEventListener('click',event=>{
+  if(mobile.matches&&open()&&event.target.closest('a'))setOpen(false,true);
+ });
+ document.addEventListener('click',event=>{
+  if(mobile.matches&&open()&&!toggle.contains(event.target)&&!nav.contains(event.target))setOpen(false,nav.contains(document.activeElement));
+ });
+ document.addEventListener('focusin',event=>{
+  if(mobile.matches&&open()&&!toggle.contains(event.target)&&!nav.contains(event.target)&&!book.contains(event.target))setOpen(false);
+ });
+ const reset=()=>setOpen(false);
+ if(mobile.addEventListener)mobile.addEventListener('change',reset);
+ else mobile.addListener(reset);
+ window.addEventListener('pageshow',event=>{if(event.persisted)reset();});
+}
+
 if(typeof document!=='undefined'){
  for(const nav of document.querySelectorAll('.site-header .site-nav')){
   const groups=[...nav.querySelectorAll('.site-nav-group')];
+  addMobileMenu(nav,groups);
   for(const group of groups){
    group.querySelector('summary').addEventListener('click',()=>closeOtherMenus(groups,group));
    group.addEventListener('keydown',event=>{

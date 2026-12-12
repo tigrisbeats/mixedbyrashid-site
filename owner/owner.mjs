@@ -14,6 +14,24 @@ function metric(key,v){
  }
  return null;
 }
+function showOwnerAlerts(rows){
+ const list=by('owner-alerts'),status=by('owner-alerts-status');
+ if(!Array.isArray(rows)){status.textContent='Site activity is temporarily unavailable.';return;}
+ if(!rows.length){status.textContent='No new requests, payments, or sign-ups yet.';return;}
+ const date=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',dateStyle:'medium',timeStyle:'short'});
+ const allowed=new Set(['/owner/','/owner/recording/','/admin','/member-work/','/studio-membership/?view=owner']);
+ const items=rows.flatMap(row=>{
+  if(!allowed.has(row?.path)||typeof row.title!=='string'||!Number.isFinite(Date.parse(row.at)))return [];
+  const li=el('li'),title=el('a',row.title),stamp=el('time',date.format(new Date(row.at))+' CT');
+  title.href=row.path;
+  stamp.dateTime=row.at;
+  li.append(title,stamp);
+  if(row.detail)li.append(el('small',row.detail));
+  return [li];
+ });
+ list.replaceChildren(...items);list.hidden=!items.length;status.hidden=Boolean(items.length);
+ if(!items.length)status.textContent='No new site activity yet.';
+}
 function showExportCounts(values){
  const keys=['recent','total','free','paid','member'];
  const available=keys.every(key=>Number.isSafeInteger(values?.[key])&&values[key]>=0);
@@ -39,7 +57,7 @@ try{
  const retail=el('article','','owner-card');
   const retailLink=el('a','Open recording requests','btn secondary');retailLink.href='/owner/recording/';
   retail.append(el('h2','Recording session requests'),el('p','Confirm dates and release the 50% deposit link for non-member sessions.'),retailLink);cards.push(retail);
-  showExportCounts(data.quick_master_exports);
+  showExportCounts(data.quick_master_exports);showOwnerAlerts(data.notifications);
   by('owner-cards').replaceChildren(...cards);by('workspace-status').hidden=true;by('owner-view').hidden=false;
  }
 }catch{by('workspace-status').textContent='Could not check your access. Please refresh and try again.';}

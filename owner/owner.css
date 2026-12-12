@@ -5,3 +5,8 @@
 #queue label,#queue input{display:block;margin:8px 0}
 #queue input{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;background:#161219;color:inherit}
 #queue form{margin:14px 0}
+.owner-alerts{list-style:none;margin:0;padding:0}
+.owner-alerts li{display:flex;gap:.35rem 1rem;align-items:baseline;flex-wrap:wrap;padding:.55rem 0;border-top:1px solid var(--site-line)}
+.owner-alerts a{color:var(--site-gold);font-weight:650}
+.owner-alerts small,.owner-alerts time{color:var(--site-muted);font-size:.85rem}
+.owner-alerts time{margin-left:auto}

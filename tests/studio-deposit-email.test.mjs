@@ -26,6 +26,7 @@ test('one approved unpaid deposit sends at most one correctly addressed mail',as
   assert.deepEqual(results.sort(),['sent','unchanged']);
   assert.equal(sent.length,1);assert.equal(sent[0].to,'client@example.invalid');
   assert.equal(sent[0].from.address,'tigrisbeats@gmail.com');
+  assert.equal(sent[0].from.name,'MixedByRashid.Netlify.app');
   assert.match(sent[0].text,/\$60 deposit/);
   assert.match(sent[0].text,/client#studio-bookings/);
   assert.doesNotMatch(sent[0].text,/live_sample/);

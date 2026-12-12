@@ -104,6 +104,7 @@
         <p id="payment-note"></p>
         <div class="studio-actions">
           <a id="studio-stripe" class="btn primary" rel="noreferrer" hidden>Pay Securely on Stripe</a>
+          <button id="studio-status-retry" class="btn secondary" type="button" hidden>Retry Status Update</button>
           <button id="studio-refresh" class="btn secondary" type="button" hidden>Check Booking Status</button>
           <a id="studio-history" class="btn secondary" href="/client#studio-bookings">My Studio Bookings</a>
           <button id="studio-claim" class="btn secondary" type="button" hidden>Link to My Account</button>
@@ -221,6 +222,7 @@
   const accountNote=document.getElementById('studio-account-note');
   const loginPath=next=>'/login?next='+encodeURIComponent(next);
   const refresh=document.getElementById('studio-refresh');
+  const statusRetry=document.getElementById('studio-status-retry');
   const timeLabel=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'});
   const dateLabel=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',weekday:'long',month:'long',day:'numeric'});
   const studioDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago'});
@@ -308,6 +310,7 @@
   const linkFor=key=>new URL('/book#request='+key,location.origin);
   function showBooking(data){
     bookingState=data.status;
+    statusRetry.hidden=true;
     refresh.hidden=data.status!=='paid';
     claim.hidden=!access||Boolean(bookingId);
     copy.hidden=!access||Boolean(bookingId);
@@ -336,8 +339,8 @@
   async function checkBooking(quiet=false){
     if(refresh.disabled||(!access&&!bookingId))return;
     quiet=quiet===true;
-    refresh.disabled=true;
-    refresh.textContent='Checking…';
+    refresh.disabled=statusRetry.disabled=true;
+    refresh.textContent=statusRetry.textContent='Checking…';
     if(!quiet)checkFeedback.textContent='Checking your booking status…';
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),10000);
@@ -347,16 +350,23 @@
       const summary=data.status==='paid'?'Deposit paid and booking confirmed.':data.status==='ready'?'Deposit is ready.':
         data.status==='declined'?'The request was declined.':
         data.status==='expired'?'The request expired.':'Still awaiting studio confirmation.';
-      if(!quiet)checkFeedback.textContent=summary+' Last checked at '+checkedTime.format(new Date())+' CT.';
+      if(quiet)checkFeedback.textContent='';
+      else checkFeedback.textContent=summary+' Last checked at '+checkedTime.format(new Date())+' CT.';
     }catch(error){
       if(error.status===401&&bookingId){location.assign(loginPath('/book?booking='+bookingId));return;}
+      if(bookingState===null){
+        const missing=error.status===404;
+        paymentNote.textContent=missing?'This booking could not be found for this account.':'Your booking status couldn’t load.';
+        statusRetry.hidden=missing;
+      }
       if(!quiet||bookingState===null)checkFeedback.textContent=error.name==='AbortError'?'The status check timed out. Try again.':
-        error.message==='Request not found.'?'This booking link could not be found. Open the original private link.':
+        error.status===404?'Open My Studio Bookings or check the original booking link.':
         'Could not refresh your booking status. Try again.';
     }finally{
       clearTimeout(timeout);
       refresh.textContent='Check Booking Status';
-      refresh.disabled=false;
+      statusRetry.textContent='Retry Status Update';
+      refresh.disabled=statusRetry.disabled=false;
     }
   }
   hours.addEventListener('change',()=>{render();showAvailability();});
@@ -395,6 +405,7 @@
     }finally{submit.disabled=false;}
   });
   refresh.addEventListener('click',()=>checkBooking());
+  statusRetry.addEventListener('click',()=>checkBooking());
   async function linkGuest(){
     if(!access)return;
     await accountReady;

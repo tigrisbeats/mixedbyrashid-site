@@ -42,7 +42,7 @@
 <script>
 const q=new URLSearchParams(location.search);
 const s=document.getElementById('authStatus');
-if(q.get('from')==='memberships'){
+if(['home','memberships'].includes(q.get('from'))){
  const eyebrow=document.querySelector('.eyebrow');
  eyebrow.textContent='Free account';
  document.getElementById('signup-copy').textContent='No card or paid membership required. Your free account includes your first 3 Quick Master exports.';

@@ -16,7 +16,10 @@ function card(row){
  if(row.status==='paid'){box.append(show('p','Confirmed · 50% deposit verified by Stripe.'));return box;}
  if(row.status==='declined'){box.append(show('p','Closed. Check the calendar before opening this time.'));return box;}
  if(row.status==='ready'){
-  box.append(show('p','Deposit link released. Waiting for Stripe to confirm payment.'));return box;
+  box.append(show('p','Deposit link released. Waiting for Stripe to confirm payment.'));
+  const note={sent:'Deposit email accepted for delivery.',queued:'Deposit email queued.',needs_review:'Email could not be confirmed. Check Sent before notifying the client manually.',not_enabled:'No email was sent by the site.'}[row.notification];
+  if(note)box.append(show('p',note));
+  return box;
  }
  const code=show('code',row.code);code.className='owner-note';
  const calEnd=when.format(new Date(Date.parse(row.end)+30*60000));

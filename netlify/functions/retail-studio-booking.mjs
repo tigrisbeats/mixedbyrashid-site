@@ -6,11 +6,19 @@ import {makeGoogleStudioBlockVerifier,makeGoogleStudioRequestCodeLookup,studioCa
 import {studioDepositCents} from '../lib/portal-rules.mjs';
 import {createStudioOpenings,liveCalendar} from './studio-opening-times.mjs';
 
+import {depositEmailConfig,deliverStudioDepositEmail} from '../lib/studio-deposit-email.mjs';
 import {stripeInvoiceLink} from '../lib/retail-studio-invoices.mjs';
 export {stripeInvoiceLink};
 
 const day=86400000;
 const dateFmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago'});
+const emailNotice=(row,now,active)=>{
+ if(row.deposit_email_sent_at)return 'sent';
+ if(row.deposit_email_failed_at||(row.deposit_email_attempted_at&&now-Date.parse(row.deposit_email_attempted_at)>10*60000))return 'needs_review';
+ if(!active||!row.deposit_email_queued_at)return 'not_enabled';
+ if(now-Date.parse(row.deposit_email_queued_at)>24*60*60000)return 'needs_review';
+ return 'queued';
+};
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const json=(status,data)=>Response.json(data,{status,headers:{'cache-control':'private, no-store','referrer-policy':'no-referrer'}});
@@ -48,7 +56,7 @@ async function verifiedBlock(row){
  return result.kind==='verified'?{...result,eventId:found.eventId}:result;
 }
 export function retailStudioHandler({database=getDb,identity=portalUser,authorize=isWebsiteOwner,mutation=verifyPortalMutation,
- now=Date.now, openings=createStudioOpenings(),verify=verifiedBlock}={}){
+ now=Date.now, openings=createStudioOpenings(),verify=verifiedBlock,emailConfig=depositEmailConfig,deliverEmail=deliverStudioDepositEmail}={}){
  return async request=>{
   if(request.method!=='POST')return json(405,{error:'Use the booking form.'});
   try{mutation(request);}catch{return json(403,{error:'Request not allowed.'});}
@@ -118,9 +126,10 @@ export function retailStudioHandler({database=getDb,identity=portalUser,authoriz
    if(!authorize(owner))return json(404,{error:'Page not found.'});
    const sql=database();
    if(b.action==='queue'){
-    const rows=await sql`SELECT id,customer_name,customer_email,starts_at,ends_at,session_hours,status,deposit_paid_at,invoice_voided_at
+    const rows=await sql`SELECT id,customer_name,customer_email,starts_at,ends_at,session_hours,status,deposit_paid_at,invoice_voided_at,deposit_email_queued_at,deposit_email_attempted_at,deposit_email_sent_at,deposit_email_failed_at
       FROM retail_studio_requests WHERE starts_at>now() AND status IN ('requested','ready') ORDER BY starts_at LIMIT 100`;
-    return json(200,{requests:rows.map(r=>({...view(r,current),id:r.id,name:r.customer_name,email:r.customer_email,code:studioCalendarRequestCode(r.id)}))});
+    const emailActive=Boolean(emailConfig());
+    return json(200,{requests:rows.map(r=>({...view(r,current),id:r.id,name:r.customer_name,email:r.customer_email,code:studioCalendarRequestCode(r.id),notification:emailNotice(r,current,emailActive)}))});
    }
    if(typeof b.id!=='string'||!uuid.test(b.id))return json(400,{error:'Invalid request reference.'});
    if(b.action==='decline'){
@@ -129,14 +138,20 @@ export function retailStudioHandler({database=getDb,identity=portalUser,authoriz
    }
    const invoice=stripeInvoiceLink(b.invoice);
    if(!invoice)return json(400,{error:'Enter a hosted Stripe invoice URL.'});
-   const [row]=await sql`SELECT id,starts_at,ends_at,session_hours,status FROM retail_studio_requests WHERE id=${b.id}`;
+   const [row]=await sql`SELECT id,starts_at,ends_at,session_hours,status,account_user_id FROM retail_studio_requests WHERE id=${b.id}`;
    if(!row||row.status!=='requested'||Date.parse(row.starts_at)<=current)return json(409,{error:'The request is not pending or has expired.'});
    const block=await verify(row);
    if(block?.kind!=='verified')
     return json(409,{error:'Calendar hold not verified. Use the booking code as the event title, marked Busy, ending 30 minutes after the session, with no conflicting booking.'});
-   const recorded=await sql`UPDATE retail_studio_requests SET status='ready',calendar_event_id=${block.eventId},invoice_url=${invoice},staff_id=${owner.id}
+   const queueEmail=Boolean(row.account_user_id&&emailConfig());
+   const recorded=await sql`UPDATE retail_studio_requests SET status='ready',calendar_event_id=${block.eventId},invoice_url=${invoice},staff_id=${owner.id},deposit_email_queued_at=CASE WHEN ${queueEmail} THEN now() ELSE NULL END
      WHERE id=${b.id} AND status='requested' AND starts_at>now() RETURNING id`;
-   return recorded.length?json(200,{status:'ready'}):json(409,{error:'The request is no longer pending.'});
+   if(!recorded.length)return json(409,{error:'The request is no longer pending.'});
+   let notification='not_enabled';
+   if(queueEmail){
+    try{notification=await deliverEmail(b.id);}catch{notification='queued';}
+   }
+   return json(200,{status:'ready',notification});
   }catch(e){
    if(e?.statusCode===401)return json(401,{error:'Sign in first.'});
    if(e?.code==='23505')return json(409,{error:'That calendar hold or Stripe invoice already belongs to another request.'});

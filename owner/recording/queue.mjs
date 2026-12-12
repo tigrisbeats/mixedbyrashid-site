@@ -16,7 +16,7 @@ function card(row){
  if(row.status==='paid'){box.append(show('p','Confirmed · 50% deposit verified by Stripe.'));return box;}
  if(row.status==='declined'){box.append(show('p','Closed. Check the calendar before opening this time.'));return box;}
  if(row.status==='ready'){
-  box.append(show('p','Deposit link released. Waiting for Stripe to confirm payment.'));
+  box.append(show('p','Deposit link released. Waiting for Stripe to confirm payment. If Stripe already shows this invoice as paid, verify the original payment rather than sending a new invoice.'));
   const note={sent:'Deposit email accepted for delivery.',queued:'Deposit email queued.',needs_review:'Email could not be confirmed. Check Sent before notifying the client manually.',not_enabled:'No email was sent by the site.'}[row.notification];
   if(note)box.append(show('p',note));
   return box;
@@ -38,7 +38,7 @@ function card(row){
   catch(e){feedback.textContent=e.message;}
   finally{approve.disabled=decline.disabled=false;}
  }
- form.append(show('p','Create a one-off live Stripe invoice for '+money.format(row.deposit/100)+' to this customer. Do not charge a saved card. Paste its payment URL here.'),label,invoice,approve);
+ form.append(show('p','Create a one-off live Stripe invoice for '+money.format(row.deposit/100)+' to this customer. Do not charge a saved card. In Stripe, choose “Send invoice or payment page link manually,” then paste the payment URL here and confirm. Only share the payment link after this request is approved.'),label,invoice,approve);
  form.addEventListener('submit',e=>{e.preventDefault();change({action:'approve',invoice:invoice.value});});
  decline.addEventListener('click',()=>{if(confirm('Decline this recording request?'))change({action:'decline'});});
  box.append(instructions,code,copy,form,decline,feedback);

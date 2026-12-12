@@ -6,6 +6,9 @@ import {makeGoogleStudioBlockVerifier,makeGoogleStudioRequestCodeLookup,studioCa
 import {studioDepositCents} from '../lib/portal-rules.mjs';
 import {createStudioOpenings,liveCalendar} from './studio-opening-times.mjs';
 
+import {stripeInvoiceLink} from '../lib/retail-studio-invoices.mjs';
+export {stripeInvoiceLink};
+
 const day=86400000;
 const dateFmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago'});
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -15,19 +18,9 @@ const digest=s=>createHash('sha256').update(s).digest('hex');
 const unavailable=()=>json(503,{error:'Studio booking is temporarily unavailable. No payment was taken.'});
 const iso=x=>new Date(x).toISOString();
 const view=(row,now)=>{
- const status=Date.parse(row.starts_at)<=now?'expired':row.status;
- return {start:iso(row.starts_at),end:iso(row.ends_at),hours:row.session_hours,deposit:studioDepositCents(row.session_hours),status,...(status==='ready'?{checkout:row.invoice_url}:{})};
+ const status=row.invoice_voided_at?'declined':row.deposit_paid_at?'paid':Date.parse(row.starts_at)<=now?'expired':row.status;
+ return {id:row.id,start:iso(row.starts_at),end:iso(row.ends_at),hours:row.session_hours,deposit:studioDepositCents(row.session_hours),status,...(status==='ready'?{checkout:row.invoice_url}:{})};
 };
-export function stripeInvoiceLink(value){
- if(typeof value!=='string'||value.length>450)return null;
- try{
-  const u=new URL(value.trim());
-  if(u.origin!=='https://invoice.stripe.com'||u.username||u.password||u.hash||
-   !/^\/i\/acct_[A-Za-z0-9]+\/live_[A-Za-z0-9_=-]+$/.test(u.pathname)||
-   [...u.searchParams].some(([key,value])=>key!=='s'||!/^[A-Za-z0-9_-]{1,24}$/.test(value)))return null;
-  return u.origin+u.pathname;
- }catch{return null;}
-}
 async function read(request){
  if(!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||'')||!request.body)return null;
  const reader=request.body.getReader(), decoder=new TextDecoder('utf-8',{fatal:true});
@@ -64,7 +57,9 @@ export function retailStudioHandler({database=getDb,identity=portalUser,authoriz
   try{
    const current=now();
    if(b.action==='request'){
-    const name=typeof b.name==='string'?b.name.trim():'',email=typeof b.email==='string'?b.email.trim().toLowerCase():'';
+    const account=await identity();
+    if(!account?.id||!account.email)return json(401,{error:'Sign in to save this booking to your account.'});
+    const name=typeof b.name==='string'?b.name.trim():'',email=String(account.email).trim().toLowerCase();
     const start=typeof b.start==='string'&&b.start.length<=27?Date.parse(b.start):NaN;
     if(!name||name.length>100||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||b.extra||
       !Number.isInteger(b.hours)||b.hours<2||b.hours>12||!Number.isFinite(start)||start<current+day||start>current+31*day)
@@ -77,16 +72,44 @@ export function retailStudioHandler({database=getDb,identity=portalUser,authoriz
     if(!available)return json(409,{error:'That time is no longer available. Check the calendar again.'});
     const access=randomBytes(32).toString('base64url'), id=randomUUID();
     const insert=await database()`
-     INSERT INTO retail_studio_requests(id,access_hash,customer_name,customer_email,starts_at,ends_at,session_hours)
-     SELECT ${id},${digest(access)},${name},${email},${available.start},${available.end},${b.hours}
-     WHERE (SELECT count(*) FROM retail_studio_requests WHERE customer_email=${email} AND status='requested' AND created_at>now()-interval '1 day')<3
-     RETURNING starts_at,ends_at,session_hours,status`;
+     INSERT INTO retail_studio_requests(id,access_hash,customer_name,customer_email,starts_at,ends_at,session_hours,account_user_id)
+     SELECT ${id},${digest(access)},${name},${email},${available.start},${available.end},${b.hours},${account.id}
+     WHERE (SELECT count(*) FROM retail_studio_requests WHERE account_user_id=${account.id} AND status='requested' AND created_at>now()-interval '1 day')<3
+     RETURNING id,starts_at,ends_at,session_hours,status`;
     if(!insert.length)return json(429,{error:'You already have several requests. Please wait for the studio to respond.'});
-    return json(201,{...view(insert[0],current),access});
+    return json(201,view(insert[0],current));
+   }
+   if(['history','claim'].includes(b.action)||(b.action==='status'&&b.id!==undefined)){
+    const account=await identity();
+    if(!account?.id)return json(401,{error:'Sign in to view your studio bookings.'});
+    const sql=database();
+    if(b.action==='history'){
+     const [[count],rows,[member]]=await Promise.all([
+      sql`SELECT count(*)::int AS count FROM retail_studio_requests
+         WHERE account_user_id=${account.id} AND deposit_paid_at IS NOT NULL AND invoice_voided_at IS NULL`,
+      sql`SELECT id,starts_at,ends_at,session_hours,status,deposit_paid_at,invoice_voided_at
+        FROM retail_studio_requests WHERE account_user_id=${account.id} ORDER BY starts_at DESC LIMIT 100`,
+      sql`SELECT count(*)::int AS count FROM member_studio_requests WHERE member_id=${account.id} AND status IN ('confirmed','completed') AND canceled_at IS NULL AND calendar_verified_at IS NOT NULL`
+     ]);
+     return json(200,{confirmed:(count?.count||0)+(member?.count||0),member_confirmed:member?.count||0,bookings:rows.map(r=>view(r,current))});
+    }
+    if(b.action==='claim'){
+     if(typeof b.access!=='string'||!tokenPattern.test(b.access)||!account.email)return json(404,{error:'Request not found.'});
+     const email=String(account.email).trim().toLowerCase();
+     const [claimed]=await sql`UPDATE retail_studio_requests SET account_user_id=${account.id}
+       WHERE access_hash=${digest(b.access)} AND lower(customer_email)=${email} AND (account_user_id IS NULL OR account_user_id=${account.id})
+       RETURNING id,starts_at,ends_at,session_hours,status,invoice_url,deposit_paid_at,invoice_voided_at`;
+     return claimed?json(200,view(claimed,current)):json(404,{error:'Use the same account email you used when booking.'});
+    }
+    if(typeof b.id!=='string'||!uuid.test(b.id))return json(404,{error:'Request not found.'});
+    const [row]=await sql`SELECT id,starts_at,ends_at,session_hours,status,invoice_url,deposit_paid_at,invoice_voided_at
+      FROM retail_studio_requests WHERE id=${b.id} AND account_user_id=${account.id}`;
+    return row?json(200,view(row,current)):json(404,{error:'Request not found for this account.'});
    }
    if(b.action==='status'){
     if(typeof b.access!=='string'||!tokenPattern.test(b.access))return json(404,{error:'Request not found.'});
-    const [row]=await database()`SELECT starts_at,ends_at,session_hours,status,invoice_url FROM retail_studio_requests WHERE access_hash=${digest(b.access)}`;
+    const [row]=await database()`SELECT starts_at,ends_at,session_hours,status,invoice_url,deposit_paid_at,invoice_voided_at
+      FROM retail_studio_requests WHERE access_hash=${digest(b.access)} AND account_user_id IS NULL`;
     return row?json(200,view(row,current)):json(404,{error:'Request not found.'});
    }
    if(!['queue','approve','decline'].includes(b.action))return json(400,{error:'Invalid request.'});
@@ -95,7 +118,7 @@ export function retailStudioHandler({database=getDb,identity=portalUser,authoriz
    if(!authorize(owner))return json(404,{error:'Page not found.'});
    const sql=database();
    if(b.action==='queue'){
-    const rows=await sql`SELECT id,customer_name,customer_email,starts_at,ends_at,session_hours,status
+    const rows=await sql`SELECT id,customer_name,customer_email,starts_at,ends_at,session_hours,status,deposit_paid_at,invoice_voided_at
       FROM retail_studio_requests WHERE starts_at>now() AND status IN ('requested','ready') ORDER BY starts_at LIMIT 100`;
     return json(200,{requests:rows.map(r=>({...view(r,current),id:r.id,name:r.customer_name,email:r.customer_email,code:studioCalendarRequestCode(r.id)}))});
    }

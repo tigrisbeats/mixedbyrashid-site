@@ -64,3 +64,46 @@ body.site-home .site-header{
   .site-header .site-nav-group:nth-child(3n) .site-nav-dropdown{left:auto;right:0}
   .site-header .site-nav-group summary{font-size:.82rem}
 }
+
+/* One-row phone header. If the script fails, the regular navigation stays visible. */
+.site-header .site-menu-toggle{display:none}
+@media(max-width:600px){
+  .site-header.site-menu-ready .site-header-top{
+    display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.35rem;align-items:center;
+  }
+  .site-header.site-menu-ready .site-brand{
+    width:max-content;max-width:100%;font-size:clamp(.72rem,3.65vw,.96rem);
+    letter-spacing:.06em;white-space:nowrap;
+  }
+  .site-header.site-menu-ready .site-book,.site-header .site-menu-toggle{
+    box-sizing:border-box;min-height:44px;white-space:nowrap;padding:0 .52rem;
+    font-size:clamp(.72rem,3.28vw,.875rem);
+  }
+  .site-header .site-menu-toggle{
+    display:inline-flex;align-items:center;justify-content:center;gap:.32rem;
+    border:1px solid var(--site-line);border-radius:.55rem;background:transparent;
+    color:var(--site-paper);font-family:inherit;font-weight:700;cursor:pointer;
+  }
+  .site-header .site-menu-toggle::after{
+    content:'';width:.33rem;height:.33rem;border:solid var(--site-gold);
+    border-width:0 1.5px 1.5px 0;transform:translateY(-.08rem) rotate(45deg);
+  }
+  .site-header .site-menu-toggle[aria-expanded=true]::after{transform:translateY(.08rem) rotate(225deg)}
+  .site-header .site-menu-toggle:focus-visible{outline:2px solid var(--site-gold);outline-offset:2px}
+  .site-header.site-menu-ready .site-nav:not(.is-open){display:none}
+  .site-header.site-menu-ready .site-nav.is-open{
+    display:block;position:absolute;inset:100% 0 auto;z-index:10;box-sizing:border-box;
+    margin:.35rem 0 0;padding:.38rem;max-height:calc(100vh - 5rem);max-height:calc(100dvh - 5rem);
+    overflow:auto;overscroll-behavior:contain;background:#211915;border:1px solid var(--site-line);
+    border-radius:.55rem;box-shadow:0 .75rem 1.3rem #09060680;
+  }
+  .site-header.site-menu-ready .site-nav.is-open > a,
+  .site-header.site-menu-ready .site-nav-group summary{
+    display:flex;width:100%;justify-content:space-between;box-sizing:border-box;padding:0 .68rem;font-size:.875rem;
+  }
+  .site-header.site-menu-ready .site-nav-dropdown{
+    position:static;min-width:0;margin:.1rem .35rem .35rem;padding:.15rem .25rem;
+    border:0;border-left:1px solid var(--site-line);border-radius:0;background:none;box-shadow:none;
+  }
+  .site-header.site-menu-ready .site-nav-dropdown a{font-size:.875rem;white-space:normal}
+}

@@ -107,3 +107,17 @@ body.site-home .site-header{
   }
   .site-header.site-menu-ready .site-nav-dropdown a{font-size:.875rem;white-space:normal}
 }
+
+.site-header .site-auth-menu{margin:0;min-width:0}
+.site-header .site-signout{
+  box-sizing:border-box;display:flex;align-items:center;min-height:44px;padding:0 .45rem;
+  font:inherit;font-weight:650;font-size:.875rem;color:var(--site-gold);text-align:left;
+  border:0;border-bottom:2px solid transparent;background:none;cursor:pointer;
+}
+.site-header .site-signout:hover{border-color:var(--site-gold)}
+.site-header .site-signout:focus-visible{outline:2px solid var(--site-gold);outline-offset:-2px}
+.site-header .site-auth-note:not(:empty){display:block;color:var(--site-paper);font-size:.8rem;padding:0 .45rem .5rem}
+@media(max-width:600px){
+  .site-header.site-menu-ready .site-auth-menu{border-top:1px solid var(--site-line)}
+  .site-header.site-menu-ready .site-signout{width:100%;padding:0 .68rem}
+}

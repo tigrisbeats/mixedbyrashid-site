@@ -6,6 +6,35 @@ export function closeOtherMenus(groups, keep){
  for(const group of groups) if(group!==keep) group.open=false;
 }
 
+export async function addAccountMenu(nav,{request=fetch,create=tag=>document.createElement(tag),home=()=>window.location.replace('/')}={}){
+ nav.querySelector('.site-auth-menu')?.remove();
+ const options={credentials:'same-origin',cache:'no-store'};
+ try{
+  const response=await request('/api/portal-auth',options);
+  if(!response.ok||!(await response.json())?.user?.id)return;
+ }catch{return;}
+ if(nav.querySelector('.site-auth-menu'))return;
+ const form=create('form'),button=create('button'),feedback=create('span');
+ form.className='site-auth-menu';
+ button.type='submit';button.className='site-signout';button.textContent='Sign out';
+ feedback.className='site-auth-note';feedback.setAttribute('role','status');
+ form.append(button,feedback);
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(button.disabled)return;
+  button.disabled=true;button.textContent='Signing out…';feedback.textContent='';
+  try{
+   const result=await request('/api/portal-auth',{...options,method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'logout'})});
+   if(!result.ok||!(await result.json())?.ok)throw new Error('Sign out failed');
+   home();
+  }catch{
+   feedback.textContent='Could not sign out. Try again.';
+   button.disabled=false;button.textContent='Sign out';
+  }
+ });
+ nav.append(form);
+}
+
 function addMobileMenu(nav,groups){
  const header=nav.closest('.site-header');
  const book=header?.querySelector('.site-header-top .site-book');
@@ -49,6 +78,8 @@ if(typeof document!=='undefined'){
  for(const nav of document.querySelectorAll('.site-header .site-nav')){
   const groups=[...nav.querySelectorAll('.site-nav-group')];
   addMobileMenu(nav,groups);
+  addAccountMenu(nav);
+  window.addEventListener('pageshow',event=>{if(event.persisted)addAccountMenu(nav);});
   for(const group of groups){
    group.querySelector('summary').addEventListener('click',()=>closeOtherMenus(groups,group));
    group.addEventListener('keydown',event=>{

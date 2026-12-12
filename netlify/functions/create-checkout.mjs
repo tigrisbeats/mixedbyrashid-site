@@ -1,13 +1,7 @@
 import Stripe from 'stripe';
 import { randomInt } from 'node:crypto';
 import { verifyPortalMutation } from '../lib/auth.mjs';
-import {
-  studioDepositCents,
-  servicePriceCents,
-  MIN_STUDIO_HOURS,
-  MAX_AUTO_STUDIO_HOURS,
-  STUDIO_RATE_CENTS,
-} from '../lib/portal-rules.mjs';
+import { servicePriceCents } from '../lib/portal-rules.mjs';
 import { paymentRuntimeConfig, storageRuntimeConfig } from '../lib/runtime-config.mjs';
 import { audioOrdersEnabled, checkoutReadiness } from '../lib/checkout-readiness.mjs';
 import { livePaymentLink } from '../lib/live-payment-links.mjs';
@@ -34,8 +28,9 @@ export function createCheckoutHandler({
     if (!['studio', 'mixing', 'mastering'].includes(service)) {
       return json(400, { error: 'Unsupported service.' });
     }
+    if (service === 'studio') return json(409, { error: 'Choose and confirm your studio date and time before paying the deposit.' });
     const email = typeof body.email === 'string' ? body.email.trim() : '';
-    if ((service !== 'studio' && !email) ||
+    if (!email ||
         (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))) {
       return json(400, { error: 'Enter a valid email address for your receipt and client portal.' });
     }
@@ -43,49 +38,28 @@ export function createCheckoutHandler({
     try {
       const runtime = runtimeConfig();
       const readiness = checkoutReadiness(runtime, storageConfig(), audioEnabled(runtime));
-      if (!readiness.checkout_ready || (service !== 'studio' && !readiness.audio_orders_ready)) {
+      if (!readiness.checkout_ready || !readiness.audio_orders_ready) {
         return json(503, { error: unavailable });
       }
       const baseUrl = new URL(request.url).origin;
       const metadata = { service, checkout_mode: runtime.mode };
-      let amountCents, name, successPath, cancelPath, description;
-
-      if (service === 'studio') {
-        const hours = Number(body.hours);
-        if (!Number.isInteger(hours) || hours < MIN_STUDIO_HOURS || hours > MAX_AUTO_STUDIO_HOURS) {
-          return json(400, { error: `Studio hours must be a whole number from ${MIN_STUDIO_HOURS} to ${MAX_AUTO_STUDIO_HOURS}.` });
-        }
-        amountCents = studioDepositCents(hours);
-        name = `MixedByRashid Studio Deposit - ${hours} Hours`;
-        Object.assign(metadata, {
-          session_hours: String(hours),
-          session_total_cents: String(hours * STUDIO_RATE_CENTS),
-          deposit_cents: String(amountCents),
-          deposit_policy: 'non_refundable',
-          deposit_rule: 'half_v1',
-        });
-        description = 'Non-refundable studio booking deposit. Applies toward the selected session total.';
-        successPath = '/book?checkout=success&session_id={CHECKOUT_SESSION_ID}';
-        cancelPath = '/book?checkout=cancelled';
-      } else {
-        const quantity = Number(body.quantity ?? 1);
-        if (typeof body.quantity === 'boolean' || !Number.isInteger(quantity) || quantity < 1 || quantity > 50) {
-          return json(400, { error: 'Quantity must be a whole number from 1 to 50.' });
-        }
-        if (readiness.hosted_checkout && quantity !== 1) {
-          return json(400, { error: 'Choose your number of songs on the Stripe checkout page.' });
-        }
-        amountCents = servicePriceCents(service, quantity);
-        const label = service === 'mixing' ? 'Mixing' : 'Mastering';
-        name = `MixedByRashid ${label} - ${quantity} ${quantity === 1 ? 'Song' : 'Songs'}`;
-        Object.assign(metadata, { quantity: String(quantity), included_revisions: service === 'mixing' ? '2' : '1' });
-        description = 'Paid upfront. Project begins after payment and required files are received.';
-        successPath = '/client?checkout=success&session_id={CHECKOUT_SESSION_ID}';
-        cancelPath = `/order?service=${service}&quantity=${quantity}&checkout=cancelled`;
+      const quantity = Number(body.quantity ?? 1);
+      if (typeof body.quantity === 'boolean' || !Number.isInteger(quantity) || quantity < 1 || quantity > 50) {
+        return json(400, { error: 'Quantity must be a whole number from 1 to 50.' });
       }
+      if (readiness.hosted_checkout && quantity !== 1) {
+        return json(400, { error: 'Choose your number of songs on the Stripe checkout page.' });
+      }
+      const amountCents = servicePriceCents(service, quantity);
+      const label = service === 'mixing' ? 'Mixing' : 'Mastering';
+      const name = `MixedByRashid ${label} - ${quantity} ${quantity === 1 ? 'Song' : 'Songs'}`;
+      Object.assign(metadata, { quantity: String(quantity), included_revisions: service === 'mixing' ? '2' : '1' });
+      const description = 'Paid upfront. Project begins after payment and required files are received.';
+      const successPath = '/client?checkout=success&session_id={CHECKOUT_SESSION_ID}';
+      const cancelPath = `/order?service=${service}&quantity=${quantity}&checkout=cancelled`;
 
       if (readiness.hosted_checkout) {
-        const checkout_url = livePaymentLink(service, metadata.session_hours, email);
+        const checkout_url = livePaymentLink(service, undefined, email);
         if (!checkout_url) return json(503, { error: unavailable });
         return json(200, { checkout_url, amount_cents: amountCents, service, mode: 'live', provider: 'payment_link' });
       }

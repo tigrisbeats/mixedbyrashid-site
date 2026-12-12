@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {memberStudioRequest} from '../netlify/lib/member-studio-policy.mjs';
 const day=(d,h,m='00')=>'2026-12-'+d+'T'+h+':'+m+':00-06:00';
-const request=(start,end,more={})=>memberStudioRequest({start,end,now:day('06','16'),paidUntil:day('30','12'),...more});
+const request=(start,end,more={})=>memberStudioRequest({start,end,now:day('06','09'),paidUntil:day('30','12'),...more});
 const occupied=(d,status='confirmed')=>({start:day(d,'09'),end:day(d,'11'),status});
 test('studio membership uses Dallas civil days and Monday-based quotas',()=>{
  assert.deepEqual(request(day('07','09'),day('07','13')),{ok:true,minutes:240,serviceDate:'2026-12-07',weekStart:'2026-12-07',occupiedDays:1,remainingMinutesForDay:0});
@@ -18,6 +18,8 @@ test('preserves notice, time buffer, paid term, and rejects ambiguous timestamps
  assert.equal(request(day('07','11','29'),day('07','13','29'),{studioBookings:[occupied('07')]}).code,'studio_conflict');
  assert.equal(request(day('07','11','30'),day('07','13','30'),{studioBookings:[occupied('07')]}).ok,true);
  assert.equal(request(day('06','20'),day('06','22')).code,'minimum_notice');
+ assert.equal(request(day('07','08','59'),day('07','10','59')).code,'minimum_notice');
+ assert.equal(request(day('07','09'),day('07','11')).ok,true);
  assert.equal(request(day('30','11'),day('30','13')).code,'outside_paid_term');
  assert.equal(request('2026-12-07T09:00:00',day('07','13')).code,'invalid_time');
  assert.equal(request('2026-02-31T09:00:00-06:00',day('07','13')).code,'invalid_time');

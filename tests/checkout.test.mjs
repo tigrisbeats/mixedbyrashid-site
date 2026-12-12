@@ -25,14 +25,13 @@ function setup(overrides = {}) {
 test('no checkout sessions without payment verification and private audio storage', async () => {
   for (const field of ['checkoutEnabled','webhookEnabled','webhookConfigured']) {
     const {handler, calls} = setup({runtimeConfig:() => ({...payment, [field]:false})});
-    assert.equal((await handler(request({service:'studio',hours:2}))).status,503);
+    assert.equal((await handler(request({service:'mixing',quantity:1,email:'artist@example.test'}))).status,503);
     assert.equal(calls.length,0);
   }
   for (const config of [{enabled:false,configured:true},{enabled:true,configured:false}]) {
     const {handler,calls} = setup({storageConfig:() => config});
     assert.equal((await handler(request({service:'mixing',quantity:1,email:'artist@example.test'}))).status,503);
     assert.equal(calls.length,0);
-    assert.equal((await handler(request({service:'studio',hours:2}))).status,200);
   }
   assert.equal(checkoutReadiness({...payment,context:'branch-deploy'},storage,true).checkout_ready,false);
   assert.equal(checkoutReadiness({...payment,context:'deploy-preview'},storage,true).checkout_ready,false);
@@ -43,7 +42,6 @@ test('no checkout sessions without payment verification and private audio storag
 test('live hosted links keep checkout available with verification and use the Stripe quantity selector', async () => {
   const {handler,calls} = setup({runtimeConfig:() => ({...payment,checkoutConfigured:false})});
   for (const [body, price, host] of [
-    [{service:'studio',hours:2},6000,'book.stripe.com'],
     [{service:'mixing',quantity:1,email:'artist@example.test'},5000,'buy.stripe.com'],
     [{service:'mastering',quantity:1,email:'artist@example.test'},2000,'buy.stripe.com'],
   ]) {
@@ -65,8 +63,6 @@ test('checkout calculates the approved charges and paid-order details on the ser
   for (const [body, amount, revisions] of [
     [{service:'mixing',quantity:3,email:'artist@example.test',amount:1},15000,'2'],
     [{service:'mastering',quantity:2,email:'artist@example.test',amount:1},4000,'1'],
-    [{service:'studio',hours:2,amount:1},6000,undefined],
-    [{service:'studio',hours:12,amount:1},36000,undefined],
   ]) {
     const {handler,calls} = setup();
     const response = await handler(request(body));
@@ -79,7 +75,6 @@ test('checkout calculates the approved charges and paid-order details on the ser
     assert.deepEqual(params.payment_intent_data.metadata,params.metadata);
     assert.equal(params.customer_email,body.email);
     assert.match(params.success_url,/session_id=\{CHECKOUT_SESSION_ID\}/);
-    if (body.service === 'studio') assert.equal(params.metadata.session_total_cents,String(body.hours*6000));
   }
 });
 
@@ -88,7 +83,7 @@ test('invalid orders and cross-origin requests cannot reach Stripe', async () =>
   for (const origin of [null,'https://unrelated.example.test']) {
     assert.equal((await handler(request({service:'studio',hours:2},origin))).status,403);
   }
-  for (const body of [null, [], {service:'unknown'}, {service:'studio',hours:1}, {service:'studio',hours:13},
+  for (const body of [null, [], {service:'unknown'},
     {service:'mixing',quantity:1}, {service:'mixing',quantity:1,email:'bad'},
     ...[0,-1,1.5,51,true].map(quantity=>({service:'mixing',quantity,email:'artist@example.test'}))]) {
     assert.equal((await handler(request(body))).status,400);
@@ -102,8 +97,20 @@ test('Stripe failures and wrong modes are never returned as checkout links', asy
     async () => { throw Object.assign(new Error('sensitive provider response'),{type:'StripePermissionError',statusCode:403}); },
   ]) {
     const {handler} = setup({createSession});
-    const response = await handler(request({service:'studio',hours:2}));
+    const response = await handler(request({service:'mixing',quantity:1,email:'artist@example.test'}));
     assert.equal(response.status,503);
     assert.deepEqual(await response.json(), {error:'Unable to open secure checkout. Please try again shortly.'});
+  }
+});
+
+test('new public studio checkout never creates an unconfirmed payment', async () => {
+  for (const checkoutConfigured of [true,false]) {
+    const {handler,calls}=setup({runtimeConfig:()=>({...payment,checkoutConfigured})});
+    for (const hours of [2,6,12]) {
+      const res=await handler(request({service:'studio',hours,email:'artist@example.test'}));
+      assert.equal(res.status,409);
+      assert.equal((await res.json()).checkout_url,undefined);
+    }
+    assert.equal(calls.length,0);
   }
 });

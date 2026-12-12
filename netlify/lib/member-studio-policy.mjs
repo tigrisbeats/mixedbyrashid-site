@@ -2,7 +2,7 @@ const studioZone='America/Chicago';
 const msMinute=60000;
 const countable=new Set(['requested','confirmed','completed','late_canceled','no_show']);
 const dateFmt=new Intl.DateTimeFormat('en-US',{timeZone:studioZone,year:'numeric',month:'2-digit',day:'2-digit'});
-export const STUDIO_MEMBERSHIP_LIMITS=Object.freeze({maxMinutesPerDay:240,maxDaysPerWeek:3,minMinutes:120,noticeHours:12,bufferMinutes:30});
+export const STUDIO_MEMBERSHIP_LIMITS=Object.freeze({maxMinutesPerDay:240,maxDaysPerWeek:3,minMinutes:120,noticeHours:24,bufferMinutes:30});
 function dayKey(value){
   const parts=Object.fromEntries(dateFmt.formatToParts(value).map(x=>[x.type,x.value]));
   return parts.year+'-'+parts.month+'-'+parts.day;

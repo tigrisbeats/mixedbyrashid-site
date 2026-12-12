@@ -1,0 +1,6 @@
+# Date and time before the deposit
+- 2–5 hours: the existing Calendly studio appointment displays live openings and records the client's choice. A Calendly entry is a hold until the deposit is paid, not proof of payment.
+- 6–12 hours: the website offers requests for times that fit the current working-hours template and do not overlap busy blocks on the confirmed shared studio Google Calendar. Do not treat a request as a hold. Recheck the calendar and add the block plus the 30-minute buffer before requesting payment. If no opening fits, handle custom hours by email. If working hours change in Calendly, update the extended-hours template too.
+- Check requests came in at least 24 hours ahead, including by email. Keep 30 minutes between studio sessions.
+- After confirming the date and time with the client, send a Studio Deposit invoice in Stripe for $30 per booked hour. In the description include the full Dallas-local date, start/end, and remaining balance ($30 per hour, due at the session). Confirm payment in Stripe. Hosted invoices are manual; they do not automatically update Calendly.
+- The public website no longer creates studio deposit checkouts. Existing paid deposits should still be honored and can use the old payment return flow. Do not share reusable legacy payment links for new requests.

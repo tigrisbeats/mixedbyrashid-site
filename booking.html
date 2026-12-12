@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Book Studio Time | MixedByRashid</title>
-<meta name="description" content="Choose a MixedByRashid studio session in Dallas, pay the required deposit, and schedule your time.">
+<meta name="description" content="Choose a MixedByRashid studio session in Dallas, check availability and confirm your date and time before the deposit.">
 <meta name="theme-color" content="#09090b">
 <link rel="stylesheet" href="styles.css">
 <style>
@@ -22,7 +22,8 @@
 .schedule-gate{display:none}
 .schedule-gate.show{display:block}
 .schedule-actions{display:flex;gap:10px;flex-wrap:wrap}
-#recheck-deposit[hidden]{display:none}
+#recheck-deposit[hidden],#regular-schedule[hidden],#extended-schedule[hidden]{display:none}
+#studio-slots{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 @media(max-width:840px){.booking-builder{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="/site-chrome.css">
@@ -44,13 +45,13 @@
 <section class="hero shell">
 <div class="eyebrow">Dallas, Texas • Studio Booking</div>
 <h1>BOOK YOUR STUDIO SESSION.</h1>
-<p class="lede">Studio time is $60/hour with a 2-hour minimum. Choose your session length first. Your non-refundable deposit is 50% of the session total.</p>
+<p class="lede">Studio time is $60/hour with a 2-hour minimum. Choose your date and time before paying. Please book at least 24 hours in advance.</p>
 </section>
 
 <section class="section shell">
 <div class="booking-builder">
   <div class="panel">
-    <h3>1 • Choose your session</h3>
+    <h3>Choose your session</h3>
     <div class="booking-control">
       <label for="hours">Session length</label>
       <select id="hours">
@@ -67,12 +68,18 @@
         <option value="12">12 hours</option>
       </select>
 
-      <label for="email">Email for your receipt</label>
-      <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com">
-
-      <div class="deposit-note">The deposit is non-refundable and applies toward your session total. The remaining balance is due at the session. Bookings require at least 12 hours notice and a 30-minute buffer between sessions.</div>
-
-      <button class="btn primary" id="checkout" type="button">Continue to Deposit Checkout</button>
+      <div class="deposit-note">A non-refundable 50% deposit is requested after your date and time are confirmed. The rest is due at the session. A 30-minute buffer separates studio sessions.</div>
+      <div id="regular-schedule">
+        <p id="regular-copy">Choose the matching duration in the live calendar. Unavailable times cannot be selected. After picking a slot, watch your email for the deposit request.</p>
+        <a class="btn primary" href="https://calendly.com/tigrisbeats/mixedbyrashid-studio-time" target="_blank" rel="noopener">See Available Dates &amp; Times</a>
+      </div>
+      <div id="extended-schedule" hidden>
+        <p>Check openings for your full session in Dallas time. Choose a date and time to request it. No payment is taken when you send a request.</p>
+        <label for="studio-date">Date (Dallas time)</label>
+        <input id="studio-date" type="date">
+        <div id="studio-slots"></div>
+        <a class="btn secondary" id="custom-session" href="mailto:Tigrisbeats@gmail.com?subject=Extended%20studio%20availability">Ask about other dates</a>
+      </div>
       <div class="checkout-status" id="checkout-status" role="status" aria-live="polite"></div>
       <button class="btn secondary" id="recheck-deposit" type="button" hidden>Check deposit again</button>
     </div>
@@ -84,7 +91,7 @@
       <div class="price-row"><span>Rate</span><strong>$60/hour</strong></div>
       <div class="price-row"><span>Hours</span><strong id="hours-out">2</strong></div>
       <div class="price-row total"><span>Session total</span><strong id="total-out">$120</strong></div>
-      <div class="price-row deposit"><span id="deposit-label">Deposit due now</span><strong id="deposit-out">$60</strong></div>
+      <div class="price-row deposit"><span id="deposit-label">Deposit after time confirmation</span><strong id="deposit-out">$60</strong></div>
       <div class="price-row"><span>Balance due at session</span><strong id="balance-out">$60</strong></div>
     </div>
   </div>
@@ -116,8 +123,6 @@
 <script>
 (function(){
   const hours = document.getElementById('hours');
-  const email = document.getElementById('email');
-  const checkout = document.getElementById('checkout');
   const status = document.getElementById('checkout-status');
   const schedule = document.getElementById('schedule');
   const scheduleLink = document.getElementById('schedule-link');
@@ -134,7 +139,7 @@
     const total = h * 6000;
     const alreadyPaid = Number.isSafeInteger(paidCents);
     const deposit = alreadyPaid ? paidCents : depositCents(h);
-    document.getElementById('deposit-label').textContent = alreadyPaid ? 'Deposit paid' : 'Deposit due now';
+    document.getElementById('deposit-label').textContent = alreadyPaid ? 'Deposit paid' : 'Deposit after time confirmation';
     document.getElementById('hours-out').textContent = h;
     document.getElementById('total-out').textContent = money(total);
     document.getElementById('deposit-out').textContent = money(deposit);
@@ -166,38 +171,56 @@
     };
   }
 
-  hours.addEventListener('change', () => render());
-
-  checkout.addEventListener('click', async () => {
-    if (!email.reportValidity()) return;
-    status.textContent = 'Opening secure checkout…';
-    checkout.disabled = true;
-
-    const selectedHours = Number(hours.value);
-    try {
-      const response = await fetch('/api/create-checkout', {
-        method: 'POST',
-        headers: {'content-type':'application/json'},
-        body: JSON.stringify({
-          service: 'studio',
-          hours: selectedHours,
-          email: email.value.trim() || undefined
-        })
-      });
-      const data = await response.json().catch(() => ({}));
-      if(!response.ok || !data.checkout_url) throw new Error(data.error || 'Checkout is unavailable.');
-      window.location.href = data.checkout_url;
-    } catch(error) {
-      status.textContent = error.message;
-      checkout.disabled = false;
+  const regular = document.getElementById('regular-schedule');
+  const extended = document.getElementById('extended-schedule');
+  const date = document.getElementById('studio-date');
+  const slots = document.getElementById('studio-slots');
+  const contact = document.getElementById('custom-session');
+  const timeLabel = new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'});
+  const dateLabel = new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',weekday:'long',month:'long',day:'numeric',year:'numeric'});
+  const studioDay = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Chicago'});
+  date.min = studioDay.format(Date.now()+86400000);
+  date.max = studioDay.format(Date.now()+30*86400000);
+  let revision=0;
+  const mail = (subject,body) => 'mailto:Tigrisbeats@gmail.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+  async function showAvailability(){
+    const current=++revision, duration=Number(hours.value), day=date.value;
+    regular.hidden=duration>5;
+    extended.hidden=duration<=5;
+    document.getElementById('regular-copy').textContent='Select '+duration+' hours in the live calendar. After picking a slot, watch your email for the deposit request.';
+    slots.replaceChildren();
+    status.textContent='';
+    contact.href=mail('Studio availability for '+duration+' hours','Hi Rashid, do you have an opening for a '+duration+'-hour studio session? My preferred dates/times (Dallas time, at least 24 hours ahead) are:');
+    if(duration<=5||!day||!date.reportValidity())return;
+    status.textContent='Checking studio availability…';
+    try{
+      const response=await fetch('/api/studio-opening-times?'+new URLSearchParams({date:day,hours:String(duration)}),{cache:'no-store'});
+      if(!response.ok)throw new Error();
+      const {openings}=await response.json();
+      if(current!==revision)return;
+      status.textContent=openings.length?'Choose an open time to request. It is not reserved until Rashid confirms.':'No openings for '+duration+' hours on this date. Choose another date or ask Rashid about custom hours.';
+      for(const {start,end} of openings){
+        const label=timeLabel.format(new Date(start))+' to '+timeLabel.format(new Date(end))+' CT';
+        const link=document.createElement('a');
+        link.className='btn secondary';
+        link.textContent='Request '+label;
+        link.href=mail('Confirm '+duration+'-hour studio session','Hi Rashid, please confirm the following slot before sending the 50% deposit request.\n\n'+dateLabel.format(new Date(start))+' | '+label+' | '+duration+' hours\n\nName:\nPhone:');
+        slots.append(link);
+      }
+    }catch{
+      if(current===revision)status.textContent='Live availability could not be checked. Ask Rashid to confirm a date and time before paying.';
     }
-  });
+  }
+  hours.addEventListener('change',()=>{render();showAvailability();});
+  date.addEventListener('change',showAvailability);
 
   const query = new URLSearchParams(location.search);
   const recheck = document.getElementById('recheck-deposit');
   function openSchedule(paidHours, paidCents){
     hours.value = String(paidHours);
     hours.disabled = true;
+    regular.hidden = true;
+    extended.hidden = true;
     render(paidCents);
     const scheduling = schedulerFor(paidHours);
     scheduleLink.href = scheduling.url;
@@ -217,7 +240,8 @@
   }
 
   async function verifyDeposit(reference){
-    checkout.disabled = true;
+    regular.hidden = true;
+    extended.hidden = true;
     recheck.hidden = true;
     status.textContent = 'Checking your deposit…';
     for (let attempt = 0; attempt < 6; attempt++) {
@@ -248,6 +272,7 @@
   }
 
   render();
+  if(!query.get('checkout')) showAvailability();
 })();
 </script>
 <script type="module" src="/site-navigation.mjs"></script>

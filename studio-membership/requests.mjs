@@ -10,7 +10,7 @@ let pending=null,busy=false;
 const notes={studio_requests_closed:'Studio requests aren’t open yet.',studio_calendar_unavailable:'Calendar verification is temporarily unavailable. Nothing was reserved.',
  studio_conflict:'This time conflicts with another request or calendar block.',owner_required:'Only the studio owner can review requests.',
  active_paid_studio_term_required:'An active paid Studio membership is required for this date.',calendar_block_mismatch:'The linked Busy block did not match the time and 30-minute buffer.',
- outside_paid_term:'The session must end within your active paid period.',minimum_notice:'Choose a time at least 12 hours from now.',
+ outside_paid_term:'The session must end within your active paid period.',minimum_notice:'Choose a time at least 24 hours from now.',
  invalid_duration:'Choose a session between 2 and 4 hours.',crosses_local_day:'Keep the session within one Dallas calendar day.',
  daily_cap:'That would exceed 4 hours in one Dallas day.',weekly_day_cap:'That would exceed 3 Dallas studio days this week.',
  not_confirmed_ended:'Only an ended, confirmed session can be marked completed.',

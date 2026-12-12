@@ -6,7 +6,7 @@ const offsetFmt=new Intl.DateTimeFormat('en-US',{timeZone:zone,timeZoneName:'lon
 const localDay=ms=>dateFmt.format(ms);
 const minute=60000,dayMs=24*60*minute;
 const iso=ms=>new Date(ms).toISOString();
-// Extended-session request windows mirror the studio's Calendly working hours.
+// Session request windows mirror the studio's Calendly working hours.
 // Longer exceptions are confirmed directly instead of advertising a false opening.
 const windows=[[],[[12,17],[19,24]],[[12,17],[19,24]],[[14,19],[22,24]],[[14,19],[22,24]],[[14,20],[22,24]],[]];
 function localInstant(date,hour){
@@ -14,7 +14,7 @@ function localInstant(date,hour){
  const offset=offsetFmt.formatToParts(wall).find(p=>p.type==='timeZoneName')?.value.match(/GMT([+-]\d\d):(\d\d)/);
  return offset ? wall-(Number(offset[1])*60+Math.sign(Number(offset[1]))*Number(offset[2]))*minute : NaN;
 }
-function liveCalendar(){
+export function liveCalendar(){
  const env=k=>Netlify.env.get(k);
  if((env('CONTEXT')||env('PORTAL_CONTEXT'))!=='production')return null;
  const s=k=>env('STUDIO_MEMBER_LIVE_GOOGLE_'+k);
@@ -32,7 +32,7 @@ export function createStudioOpenings({calendar=liveCalendar,fetchImpl=fetch,now=
   const params=new URL(request.url).searchParams, date=params.get('date')||'',hours=Number(params.get('hours'));
   const current=now(),civil=Date.parse(date+'T00:00:00Z');
   if(!/^\d{4}-\d\d-\d\d$/.test(date)||!Number.isFinite(civil)||iso(civil).slice(0,10)!==date||
-     date<localDay(current)||date>localDay(current+30*dayMs)||!Number.isInteger(hours)||hours<6||hours>12)
+     date<localDay(current)||date>localDay(current+30*dayMs)||!Number.isInteger(hours)||hours<2||hours>12)
     return json({},400);
   const options=[];
   for(const [from,to] of windows[new Date(civil).getUTCDay()]){

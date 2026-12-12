@@ -36,6 +36,9 @@ try{
    block.append(a);cards.push(block);
   }
   if(cards.length!==3)throw Error('Incomplete owner workspace.');
+ const retail=el('article','','owner-card');
+  const retailLink=el('a','Open recording requests','btn secondary');retailLink.href='/owner/recording/';
+  retail.append(el('h2','Recording session requests'),el('p','Confirm dates and release the 50% deposit link for non-member sessions.'),retailLink);cards.push(retail);
   showExportCounts(data.quick_master_exports);
   by('owner-cards').replaceChildren(...cards);by('workspace-status').hidden=true;by('owner-view').hidden=false;
  }

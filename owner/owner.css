@@ -1,3 +1,7 @@
 .owner-shell{width:min(100% - 2rem,68rem);margin:0 auto;padding:3rem 0 4rem}.owner-intro{display:flex;justify-content:space-between;align-items:start;gap:1rem;flex-wrap:wrap}.owner-intro h1{margin:.1em 0;font-size:clamp(2rem,8vw,4rem);line-height:1.05}.owner-kicker{color:#f6bf6e;letter-spacing:.13em;font-size:.8rem;font-weight:750}.owner-grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));margin:2rem 0}.owner-card{display:flex;flex-direction:column;gap:.6rem;border:1px solid #695443;border-radius:1rem;padding:1.2rem;background:#211b1a}.owner-card h2,.owner-card p{margin:0}.owner-card a{margin-top:auto;width:max-content;max-width:100%}.owner-card .metric{color:#f6bf6e;font-weight:750}.owner-note{max-width:60ch;color:#d0c3b7}[hidden]{display:none!important}
 
 .owner-exports{margin-bottom:1.25rem}.owner-export-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr));gap:1rem;margin:.4rem 0 0}.owner-export-grid>div{padding:.65rem;background:#302621;border-radius:.6rem}.owner-export-grid dt{font-size:.87rem;color:#e1d3c5}.owner-export-grid dd{margin:0;font-size:1.45rem;font-weight:750;color:#f6bf6e}
+#queue code{display:block;overflow-wrap:anywhere;margin:0 0 8px}
+#queue label,#queue input{display:block;margin:8px 0}
+#queue input{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;background:#161219;color:inherit}
+#queue form{margin:14px 0}

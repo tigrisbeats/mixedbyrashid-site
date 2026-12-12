@@ -21,7 +21,13 @@
 <a class="site-skip" href="#main-content">Skip to content</a>
 <header class="site-header site-shell">
 <div class="site-header-top"><a class="site-brand" href="/" aria-label="MixedByRashid home">MIXED<span>BY</span>RASHID</a><a class="site-book" href="/book">Book Studio</a></div>
-<nav class="site-nav" aria-label="Main navigation"><a href="/">Home</a><a href="/#services">Services</a><a href="/mastering-lab/">Mastering Lab</a><a href="/memberships/">Memberships</a><a href="/beats">Beat Store</a><a href="/#credits">Credits</a><a href="/#testimonials">Reviews</a><a href="/#process">How it works</a><a href="/#faq">FAQ</a><a href="/policies">Policies</a><a href="/#contact">Contact</a><a href="/client">Client Portal</a></nav>
+<nav class="site-nav" aria-label="Main navigation">
+  <a href="/">Home</a>
+  <details class="site-nav-group"><summary>Services</summary><div class="site-nav-dropdown"><a href="/#services">Services</a><a href="/mastering-lab/">Mastering Lab</a><a href="/memberships/">Memberships</a></div></details>
+  <details class="site-nav-group"><summary>Explore</summary><div class="site-nav-dropdown"><a href="/beats">Beat Store</a><a href="/#credits">Credits</a><a href="/#testimonials">Reviews</a></div></details>
+  <details class="site-nav-group"><summary>Help</summary><div class="site-nav-dropdown"><a href="/#process">How it works</a><a href="/#faq">FAQ</a><a href="/policies">Policies</a><a href="/#contact">Contact</a></div></details>
+  <a href="/client">Client Portal</a>
+</nav>
 </header>
 
 <main class="shell verify-wrap" id="main-content">
@@ -94,5 +100,6 @@ if(location.hash.includes('confirmation_token=')){
   showSuccess();
 }
 </script>
+<script type="module" src="/site-navigation.mjs"></script>
 </body>
 </html>

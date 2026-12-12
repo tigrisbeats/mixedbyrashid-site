@@ -1,4 +1,5 @@
 import { portalUser,verifyPortalMutation } from '../lib/auth.mjs';
+import { additionalLiveOwnerIds } from '../lib/owner-workspace-access.mjs';
 import { masteringDb } from '../lib/mastering-db.mjs';
 import { masteringRuntimeConfig,sandboxDatabaseMatches } from '../lib/mastering-config.mjs';
 import { studioPaidTermResolver } from '../lib/member-studio-terms.mjs';
@@ -40,7 +41,7 @@ export function studioRequestRuntime(){
    ?(s('GOOGLE_SHARED_STUDIO_CALENDAR_CONFIRMED')==='true'&&calendarId&&getAccessToken?makeGoogleStudioConflictReader({calendarId,getAccessToken}):null)
    :conflictSource==='CALENDLY'&&serverToken&&hostUri?makeCalendlyStudioConflictReader({serverToken,hostUri}):null;
  const reviewEnabled=s('OWNER_REVIEW_ENABLED')==='true';
- const ownerIds=String(s('OWNER_IDS')||'').split(',').map(x=>x.trim()).filter(isId);
+ const ownerIds=[...new Set([...String(s('OWNER_IDS')||'').split(',').map(x=>x.trim()).filter(isId),...(mode==='live'?additionalLiveOwnerIds(env):[])])];
  return {enabled:true,mode,reviewEnabled,ownerIds,
   checkSharedCalendar,
   verifyBusyBlock:calendarId&&getAccessToken?makeGoogleStudioBlockVerifier({calendarId,getAccessToken}):null,

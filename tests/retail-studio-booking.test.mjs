@@ -6,6 +6,7 @@ import {syncRetailStudioInvoice} from '../netlify/lib/retail-studio-invoices.mjs
 import {retailStudioHandler,stripeInvoiceLink} from '../netlify/functions/retail-studio-booking.mjs';
 const migration=await readFile(new URL('../db/019_retail_studio_requests.sql',import.meta.url),'utf8');
 const emailMigration=await readFile(new URL('../db/021_retail_deposit_email.sql',import.meta.url),'utf8');
+const checkoutMigration=await readFile(new URL('../db/023_retail_studio_checkout.sql',import.meta.url),'utf8');
 const accounts=await readFile(new URL('../db/020_retail_studio_account.sql',import.meta.url),'utf8');
 const request=b=>new Request('https://example.test/api/retail-studio-booking',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});
 const invoice='https://invoice.stripe.com/i/acct_example/live_faketoken';
@@ -18,7 +19,7 @@ test('only live hosted Stripe invoice links are released',()=>{
 test('account owns its request, verified owner releases payment, and a matching Stripe event confirms the booking',async()=>{
  const db=new PGlite();
  try{
-  await db.exec(migration);await db.exec(accounts);await db.exec(accounts);await db.exec(emailMigration);
+  await db.exec(migration);await db.exec(accounts);await db.exec(accounts);await db.exec(emailMigration);await db.exec(checkoutMigration);
   await db.exec('create table member_studio_requests(member_id text,status text,canceled_at timestamptz,calendar_verified_at timestamptz)');
   const query=(p,...v)=>db.query(p.reduce((a,b,i)=>a+(i?'$'+i:'')+b,''),v).then(r=>r.rows);
   let identity='client',kind='unavailable';

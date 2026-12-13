@@ -103,6 +103,7 @@
         <h3 id="payment-title">Booking request status</h3>
         <p id="payment-note"></p>
         <div class="studio-actions">
+          <button id="studio-auto-pay" class="btn primary" type="button" hidden>Pay Deposit on Stripe</button>
           <a id="studio-stripe" class="btn primary" rel="noreferrer" hidden>Pay Securely on Stripe</a>
           <button id="studio-status-retry" class="btn secondary" type="button" hidden>Retry Status Update</button>
           <button id="studio-refresh" class="btn secondary" type="button" hidden>Check Booking Status</button>
@@ -212,6 +213,7 @@
   const form=document.getElementById('studio-request');
   const payment=document.getElementById('studio-payment');
   const stripe=document.getElementById('studio-stripe');
+  const autoPay=document.getElementById('studio-auto-pay');
   const paymentNote=document.getElementById('payment-note');
   const paymentTitle=document.getElementById('payment-title');
   const checkFeedback=document.getElementById('booking-check-feedback');
@@ -316,19 +318,26 @@
     copy.hidden=!access||Boolean(bookingId);
     historyLink.hidden=!bookingId&&data.status!=='paid';
     paymentTitle.textContent=data.status==='paid'?'4 · Booking status':'Booking request received';
+    autoPay.hidden=true;
     stripe.hidden=true;
     stripe.removeAttribute('href');
     if(data.hours){hours.value=String(data.hours);render();}
     hours.disabled=true;calendar.hidden=true;form.hidden=true;payment.hidden=false;
     const detail=data.start?describe(data)+'. ':'';
     if(data.status==='ready'){
-      const url=new URL(data.checkout);
-      if(url.origin!=='https://invoice.stripe.com')throw new Error('Deposit link is unavailable.');
       paymentTitle.textContent='3 · Pay your 50% deposit';
-      stripe.href=url.href;stripe.textContent='Pay '+money(data.deposit)+' Deposit on Stripe';stripe.hidden=false;
+      if(data.auto_checkout&&bookingId){
+        autoPay.textContent='Pay '+money(data.deposit)+' Deposit on Stripe';autoPay.hidden=false;
+      }else if(data.checkout){
+        const url=new URL(data.checkout);
+        if(url.origin!=='https://invoice.stripe.com')throw new Error('Deposit link is unavailable.');
+        stripe.href=url.href;stripe.textContent='Pay '+money(data.deposit)+' Deposit on Stripe';stripe.hidden=false;
+      }
       paymentNote.textContent=detail+'Your time is confirmed. Pay the deposit to secure your session.';
     }else if(data.status==='paid'){
       paymentNote.textContent=detail+'Deposit paid. Your studio booking is confirmed.';
+    }else if(data.status==='closing'){
+      paymentNote.textContent=detail+'The studio is reviewing this hold. Please don’t send another payment.';
     }else if(data.status==='declined'||data.status==='expired'){
       paymentNote.textContent=detail+'This request is no longer available. Choose a new date and time.';
       const a=document.createElement('a');a.textContent='Start a new booking';a.href='/book';paymentNote.append(' ',a);
@@ -348,7 +357,8 @@
       const data=await send(bookingId?{action:'status',id:bookingId}:{action:'status',access},controller.signal);
       showBooking(data);
       const summary=data.status==='paid'?'Deposit paid and booking confirmed.':data.status==='ready'?'Deposit is ready.':
-        data.status==='declined'?'The request was declined.':
+        data.status==='declined'?'The request was closed.':
+        data.status==='closing'?'The studio is reviewing this hold.':
         data.status==='expired'?'The request expired.':'Still awaiting studio confirmation.';
       if(quiet)checkFeedback.textContent='';
       else checkFeedback.textContent=summary+' Last checked at '+checkedTime.format(new Date())+' CT.';
@@ -376,7 +386,7 @@
     renderDays();showAvailability();
   });
   function updateWhenOpen(){
-    if(!document.hidden&&(access||bookingId)&&['requested','ready'].includes(bookingState))checkBooking(true);
+    if(!document.hidden&&(access||bookingId)&&['requested','ready','closing'].includes(bookingState))checkBooking(true);
   }
   document.addEventListener('visibilitychange',updateWhenOpen);
   window.addEventListener('focus',updateWhenOpen);
@@ -403,6 +413,22 @@
       status.textContent=error.message;
       hours.disabled=false;date.disabled=false;calendar.inert=false;
     }finally{submit.disabled=false;}
+  });
+  autoPay.addEventListener('click',async()=>{
+    if(autoPay.disabled||bookingState!=='ready'||!bookingId)return;
+    autoPay.disabled=true;checkFeedback.textContent='Opening secure Stripe checkout…';
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),12000);
+    try{
+      const data=await send({action:'checkout',id:bookingId},controller.signal);
+      if(data.paid){await checkBooking();return;}
+      const link=new URL(data.checkout);
+      if(link.origin!=='https://checkout.stripe.com')throw new Error('Stripe checkout is not available.');
+      location.assign(link.href);
+    }catch(e){
+      if(e.status===401){location.assign(loginPath('/book?booking='+bookingId));return;}
+      checkFeedback.textContent=e.name==='AbortError'?'Stripe checkout did not open. Try again.':e.message;
+    }finally{clearTimeout(timer);autoPay.disabled=false;}
   });
   refresh.addEventListener('click',()=>checkBooking());
   statusRetry.addEventListener('click',()=>checkBooking());
@@ -499,7 +525,9 @@
   if(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(savedId||'')){
     bookingId=savedId;
     hours.disabled=true;calendar.hidden=true;payment.hidden=false;paymentNote.textContent='Loading your booking…';
-    checkBooking(true);
+    checkBooking(query.get('deposit')!=='return').then(()=>{
+      if(query.get('deposit')==='return'&&bookingState==='ready')checkFeedback.textContent='Stripe is confirming your deposit. This page will update when it’s verified.';
+    });
   }else if(/^[A-Za-z0-9_-]{43}$/.test(saved||'')){
     access=saved;hours.disabled=true;calendar.hidden=true;payment.hidden=false;paymentNote.textContent='Loading your booking…';
     checkBooking(true).then(()=>{if(query.get('resume')==='1')linkGuest();});

@@ -12,7 +12,7 @@ test('mail requires an explicit production setting and dedicated credential',()=
 test('one approved unpaid deposit sends at most one correctly addressed mail',async()=>{
  const pg=new PGlite();
  try{
-  for(const name of ['019_retail_studio_requests','020_retail_studio_account','021_retail_deposit_email']){
+  for(const name of ['019_retail_studio_requests','020_retail_studio_account','021_retail_deposit_email','023_retail_studio_checkout']){
    await pg.exec(await readFile(new URL('../db/'+name+'.sql',import.meta.url),'utf8'));
   }
   const run=(p,...v)=>pg.query(p.reduce((a,b,i)=>a+(i?'$'+i:'')+b,''),v).then(r=>r.rows);

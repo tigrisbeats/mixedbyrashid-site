@@ -7,3 +7,7 @@ ALTER TABLE retail_studio_requests DROP CONSTRAINT IF EXISTS retail_studio_ready
 ALTER TABLE retail_studio_requests ADD CONSTRAINT retail_studio_ready_requires_calendar
   CHECK (status<>'ready' OR (staff_id IS NOT NULL AND calendar_event_id IS NOT NULL
     AND (invoice_url IS NOT NULL OR account_user_id IS NOT NULL)));
+ALTER TABLE retail_studio_requests ADD COLUMN IF NOT EXISTS deposit_release_started_at timestamptz;
+ALTER TABLE retail_studio_requests ADD COLUMN IF NOT EXISTS deposit_released_at timestamptz;
+ALTER TABLE retail_studio_requests ADD COLUMN IF NOT EXISTS deposit_release_staff_id text;
+ALTER TABLE retail_studio_requests ADD COLUMN IF NOT EXISTS deposit_release_manual_calendar boolean NOT NULL DEFAULT false;

@@ -14,11 +14,30 @@ function card(row,automaticCheckout,automaticHold){
  box.append(show('h2',row.name),show('p',row.email),show('p',when.formatRange(new Date(row.start),new Date(row.end))+' CT'),
   show('p',row.hours+' hours · '+money.format(row.deposit/100)+' deposit'));
  if(row.status==='paid'){box.append(show('p','Confirmed · 50% deposit verified by Stripe.'));return box;}
+ if(row.manual_calendar_release){box.append(show('p','Checkout closed. Remove only the Busy hold with this exact title from the shared studio calendar:'),show('code',row.code));return box;}
  if(row.status==='declined'){box.append(show('p','Closed. Check the calendar before opening this time.'));return box;}
- if(row.status==='ready'){
-  box.append(show('p','Deposit available in the client’s account. If Stripe already shows payment, verify it before requesting any further payment.'));
+ if(row.status==='ready'||row.status==='closing'){
+  box.append(show('p',row.status==='closing'?'New checkout is paused while this hold is being released.':'Deposit available in the client’s account. If Stripe already shows payment, verify it before requesting any further payment.'));
   const note={sent:'Deposit email accepted for delivery.',queued:'Deposit email queued.',needs_review:'Email could not be confirmed. Check Sent before notifying the client manually.',not_enabled:'No email was sent by the site.'}[row.notification];
-  if(note)box.append(show('p',note));
+  if(note&&row.status==='ready')box.append(show('p',note));
+  if(row.release_available){
+   const release=show('button',row.status==='closing'?'Retry release':'Release unpaid hold');release.type='button';release.className='btn secondary';
+   release.addEventListener('click',async()=>{
+    if(row.status!=='closing'&&!confirm('Close this unpaid checkout and release the time?'))return;
+    release.disabled=true;status.textContent='Checking Stripe and the calendar…';
+    try{
+     const result=await send({action:'release',id:row.id});
+     if(result){
+      await refresh();
+      status.textContent=result.status==='released'?'Unpaid hold released.':'Checkout closed. See the matching calendar hold below.';
+     }
+    }catch(e){
+     await refresh();
+     status.textContent=e.message;
+    }finally{release.disabled=false;}
+   });
+   box.append(release);
+  }
   return box;
  }
  const code=show('code',row.code);code.className='owner-note';

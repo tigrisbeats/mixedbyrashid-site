@@ -57,10 +57,11 @@ export async function openRetailStudioCheckout(sql,id,accountId,{
 }={}){
  for(let i=0;i<3;i++){
   const [row]=await sql`SELECT id,customer_email,session_hours,starts_at,invoice_url,deposit_paid_at,
-    deposit_checkout_session_id,deposit_checkout_expires_at FROM retail_studio_requests
+    deposit_checkout_session_id,deposit_checkout_expires_at,deposit_release_started_at FROM retail_studio_requests
     WHERE id=${id} AND account_user_id=${accountId} AND status='ready' AND invoice_voided_at IS NULL AND starts_at>now()`;
   if(!row)return {status:'unavailable'};
   if(row.deposit_paid_at)return {status:'paid'};
+  if(row.deposit_release_started_at)return {status:'unavailable'};
   if(row.invoice_url)return {status:'legacy'};
   const r=runtime();
   if(!ready(r))return {status:'offline'};
@@ -79,7 +80,7 @@ export async function openRetailStudioCheckout(sql,id,accountId,{
   // Reserve a stable expiry before requesting Stripe. Concurrent clicks share one idempotency key.
   if(row.deposit_checkout_session_id||deadline<current+1860){
    await sql`UPDATE retail_studio_requests SET deposit_checkout_session_id=NULL,deposit_checkout_expires_at=${next}
-     WHERE id=${id} AND status='ready' AND invoice_url IS NULL AND invoice_voided_at IS NULL AND deposit_paid_at IS NULL
+     WHERE id=${id} AND status='ready' AND invoice_url IS NULL AND invoice_voided_at IS NULL AND deposit_paid_at IS NULL AND deposit_release_started_at IS NULL
        AND deposit_checkout_session_id IS NOT DISTINCT FROM ${row.deposit_checkout_session_id}
        AND deposit_checkout_expires_at IS NOT DISTINCT FROM ${row.deposit_checkout_expires_at}`;
    continue;
@@ -87,10 +88,33 @@ export async function openRetailStudioCheckout(sql,id,accountId,{
   const s=await api.create(sessionParams(row,deadline),{idempotencyKey:'mbr-retail-'+row.id+'-'+deadline});
   if(!paymentMatches(s,row)||lower(s.customer_email)!==lower(row.customer_email)||s.status!=='open'||s.payment_status!=='unpaid'||s.expires_at!==deadline||!checkoutUrl(s.url))return {status:'offline'};
   const saved=await sql`UPDATE retail_studio_requests SET deposit_checkout_session_id=${s.id}
-    WHERE id=${id} AND status='ready' AND invoice_url IS NULL AND invoice_voided_at IS NULL AND deposit_paid_at IS NULL
+    WHERE id=${id} AND status='ready' AND invoice_url IS NULL AND invoice_voided_at IS NULL AND deposit_paid_at IS NULL AND deposit_release_started_at IS NULL
       AND deposit_checkout_expires_at=${deadline} AND (deposit_checkout_session_id IS NULL OR deposit_checkout_session_id=${s.id})
       AND starts_at>now() RETURNING id`;
   if(saved.length)return {status:'open',url:checkoutUrl(s.url)};
  }
  return {status:'offline'};
+}
+
+export async function closeRetailCheckout(sql,row,{
+ runtime=retailCheckoutRuntime,stripe=key=>new Stripe(key,{timeout:3500,maxNetworkRetries:0})
+}={}){
+ // Session URLs are only returned after the session ID is committed to the same row.
+ const id=row.deposit_checkout_session_id;
+ if(!id)return 'closed';
+ const r=runtime();
+ if(!ready(r))return 'retry';
+ const api=stripe(r.secretKey).checkout.sessions;
+ try{
+  let session=await api.retrieve(id);
+  if(!paymentMatches(session,row)||session.id!==id)return 'retry';
+  if(session.status==='open'&&session.payment_status==='unpaid'){
+   try{session=await api.expire(id);}catch{session=await api.retrieve(id);}
+  }
+  if(!paymentMatches(session,row)||session.id!==id)return 'retry';
+  if(paid(session))return await markPaid(sql,row,session)?'paid':'retry';
+  if(session.status==='expired'&&session.payment_status==='unpaid'&&session.payment_intent==null)return 'closed';
+  if(session.status==='complete'||session.payment_intent)return 'processing';
+ }catch{/* Uncertainty must leave the calendar held. */}
+ return 'retry';
 }

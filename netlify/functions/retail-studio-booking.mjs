@@ -7,6 +7,7 @@ import {studioDepositCents} from '../lib/portal-rules.mjs';
 import {createStudioOpenings,liveCalendar} from './studio-opening-times.mjs';
 
 import {depositEmailConfig,deliverStudioDepositEmail} from '../lib/studio-deposit-email.mjs';
+import {releaseUnpaidRetailHold} from '../lib/retail-studio-release.mjs';
 import {retailCalendarWriter,placeRetailCalendarHold} from '../lib/retail-studio-calendar-hold.mjs';
 import {openRetailStudioCheckout,retailCheckoutAvailable} from '../lib/retail-studio-checkout.mjs';
 import {stripeInvoiceLink} from '../lib/retail-studio-invoices.mjs';
@@ -28,7 +29,7 @@ const digest=s=>createHash('sha256').update(s).digest('hex');
 const unavailable=()=>json(503,{error:'Studio booking is temporarily unavailable. No payment was taken.'});
 const iso=x=>new Date(x).toISOString();
 const view=(row,now)=>{
- const status=row.invoice_voided_at?'declined':row.deposit_paid_at?'paid':Date.parse(row.starts_at)<=now?'expired':row.status;
+ const status=row.invoice_voided_at?'declined':row.deposit_paid_at?'paid':Date.parse(row.starts_at)<=now?'expired':row.status==='ready'&&row.deposit_release_started_at?'closing':row.status;
  return {id:row.id,start:iso(row.starts_at),end:iso(row.ends_at),hours:row.session_hours,deposit:studioDepositCents(row.session_hours),status,...(status==='ready'?(row.invoice_url?{checkout:row.invoice_url}:{auto_checkout:true}):{})};
 };
 async function read(request){
@@ -58,7 +59,7 @@ async function verifiedBlock(row){
  return result.kind==='verified'?{...result,eventId:found.eventId}:result;
 }
 export function retailStudioHandler({database=getDb,identity=portalUser,authorize=isWebsiteOwner,mutation=verifyPortalMutation,
- now=Date.now, openings=createStudioOpenings(),verify=verifiedBlock,emailConfig=depositEmailConfig,deliverEmail=deliverStudioDepositEmail,checkoutAvailable=retailCheckoutAvailable,openCheckout=openRetailStudioCheckout,calendarWriter=retailCalendarWriter,writeHold=placeRetailCalendarHold}={}){
+ now=Date.now, openings=createStudioOpenings(),verify=verifiedBlock,emailConfig=depositEmailConfig,deliverEmail=deliverStudioDepositEmail,checkoutAvailable=retailCheckoutAvailable,openCheckout=openRetailStudioCheckout,calendarWriter=retailCalendarWriter,writeHold=placeRetailCalendarHold,releaseHold=releaseUnpaidRetailHold}={}){
  return async request=>{
   if(request.method!=='POST')return json(405,{error:'Use the booking form.'});
   try{mutation(request);}catch{return json(403,{error:'Request not allowed.'});}
@@ -109,7 +110,7 @@ export function retailStudioHandler({database=getDb,identity=portalUser,authoriz
      const [[count],rows,[member]]=await Promise.all([
       sql`SELECT count(*)::int AS count FROM retail_studio_requests
          WHERE account_user_id=${account.id} AND deposit_paid_at IS NOT NULL AND invoice_voided_at IS NULL`,
-      sql`SELECT id,starts_at,ends_at,session_hours,status,invoice_url,deposit_paid_at,invoice_voided_at
+      sql`SELECT id,starts_at,ends_at,session_hours,status,invoice_url,deposit_paid_at,invoice_voided_at,deposit_release_started_at
         FROM retail_studio_requests WHERE account_user_id=${account.id} ORDER BY starts_at DESC LIMIT 100`,
       sql`SELECT count(*)::int AS count FROM member_studio_requests WHERE member_id=${account.id} AND status IN ('confirmed','completed') AND canceled_at IS NULL AND calendar_verified_at IS NOT NULL`
      ]);
@@ -120,32 +121,44 @@ export function retailStudioHandler({database=getDb,identity=portalUser,authoriz
      const email=String(account.email).trim().toLowerCase();
      const [claimed]=await sql`UPDATE retail_studio_requests SET account_user_id=${account.id}
        WHERE access_hash=${digest(b.access)} AND lower(customer_email)=${email} AND (account_user_id IS NULL OR account_user_id=${account.id})
-       RETURNING id,starts_at,ends_at,session_hours,status,invoice_url,deposit_paid_at,invoice_voided_at`;
+       RETURNING id,starts_at,ends_at,session_hours,status,invoice_url,deposit_paid_at,invoice_voided_at,deposit_release_started_at`;
      return claimed?json(200,view(claimed,current)):json(404,{error:'Use the same account email you used when booking.'});
     }
     if(typeof b.id!=='string'||!uuid.test(b.id))return json(404,{error:'Request not found.'});
-    const [row]=await sql`SELECT id,starts_at,ends_at,session_hours,status,invoice_url,deposit_paid_at,invoice_voided_at
+    const [row]=await sql`SELECT id,starts_at,ends_at,session_hours,status,invoice_url,deposit_paid_at,invoice_voided_at,deposit_release_started_at
       FROM retail_studio_requests WHERE id=${b.id} AND account_user_id=${account.id}`;
     return row?json(200,view(row,current)):json(404,{error:'Request not found for this account.'});
    }
    if(b.action==='status'){
     if(typeof b.access!=='string'||!tokenPattern.test(b.access))return json(404,{error:'Request not found.'});
-    const [row]=await database()`SELECT starts_at,ends_at,session_hours,status,invoice_url,deposit_paid_at,invoice_voided_at
+    const [row]=await database()`SELECT starts_at,ends_at,session_hours,status,invoice_url,deposit_paid_at,invoice_voided_at,deposit_release_started_at
       FROM retail_studio_requests WHERE access_hash=${digest(b.access)} AND account_user_id IS NULL`;
     return row?json(200,view(row,current)):json(404,{error:'Request not found.'});
    }
-   if(!['queue','approve','decline'].includes(b.action))return json(400,{error:'Invalid request.'});
+   if(!['queue','approve','decline','release'].includes(b.action))return json(400,{error:'Invalid request.'});
    const owner=await identity();
    if(!owner?.id)return json(401,{error:'Sign in first.'});
    if(!authorize(owner))return json(404,{error:'Page not found.'});
    const sql=database();
    if(b.action==='queue'){
-    const rows=await sql`SELECT id,customer_name,customer_email,starts_at,ends_at,session_hours,status,deposit_paid_at,invoice_voided_at,deposit_email_queued_at,deposit_email_attempted_at,deposit_email_sent_at,deposit_email_failed_at
-      FROM retail_studio_requests WHERE starts_at>now() AND status IN ('requested','ready') ORDER BY starts_at LIMIT 100`;
+    const rows=await sql`SELECT id,customer_name,customer_email,starts_at,ends_at,session_hours,status,invoice_url,deposit_paid_at,invoice_voided_at,deposit_release_started_at,deposit_released_at,deposit_release_manual_calendar,deposit_email_queued_at,deposit_email_attempted_at,deposit_email_sent_at,deposit_email_failed_at
+      FROM retail_studio_requests WHERE starts_at>now() AND (status IN ('requested','ready') OR deposit_release_manual_calendar) ORDER BY starts_at LIMIT 100`;
     const emailActive=Boolean(emailConfig());
-    return json(200,{automatic_checkout:checkoutAvailable(),automatic_hold:Boolean(calendarWriter()),requests:rows.map(r=>({...view(r,current),id:r.id,name:r.customer_name,email:r.customer_email,code:studioCalendarRequestCode(r.id),notification:emailNotice(r,current,emailActive)}))});
+    return json(200,{automatic_checkout:checkoutAvailable(),automatic_hold:Boolean(calendarWriter()),requests:rows.map(r=>({...view(r,current),id:r.id,name:r.customer_name,email:r.customer_email,code:studioCalendarRequestCode(r.id),notification:emailNotice(r,current,emailActive),release_available:r.status==='ready'&&!r.invoice_url&&!r.deposit_paid_at&&!r.invoice_voided_at,manual_calendar_release:r.deposit_release_manual_calendar}))});
    }
    if(typeof b.id!=='string'||!uuid.test(b.id))return json(400,{error:'Invalid request reference.'});
+   if(b.action==='release'){
+    const result=await releaseHold(sql,b.id,owner.id);
+    if(result==='released'||result==='manual_calendar')return json(200,{status:result});
+    const error={
+     paid:'Stripe already verified payment. The time is still held.',
+     processing:'Stripe may still be processing a deposit. The time is still held and new checkout is paused.',
+     calendar_retry:'Checkout is closed, but Google Calendar did not confirm release. Retry here before rebooking.',
+     retry:'Stripe could not verify that checkout was closed. The time is still held. Retry here.',
+     not_available:'This hold cannot be released here. If it already shows paid, keep the slot held.',
+    }[result];
+    return json(409,{error});
+   }
    if(b.action==='decline'){
     const decline=async tx=>{
      if(calendarWriter())await tx`SELECT pg_advisory_xact_lock(72533924)`;

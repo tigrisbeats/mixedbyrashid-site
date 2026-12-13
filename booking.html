@@ -336,6 +336,8 @@
       paymentNote.textContent=detail+'Your time is confirmed. Pay the deposit to secure your session.';
     }else if(data.status==='paid'){
       paymentNote.textContent=detail+'Deposit paid. Your studio booking is confirmed.';
+    }else if(data.status==='closing'){
+      paymentNote.textContent=detail+'The studio is reviewing this hold. Please don’t send another payment.';
     }else if(data.status==='declined'||data.status==='expired'){
       paymentNote.textContent=detail+'This request is no longer available. Choose a new date and time.';
       const a=document.createElement('a');a.textContent='Start a new booking';a.href='/book';paymentNote.append(' ',a);
@@ -355,7 +357,8 @@
       const data=await send(bookingId?{action:'status',id:bookingId}:{action:'status',access},controller.signal);
       showBooking(data);
       const summary=data.status==='paid'?'Deposit paid and booking confirmed.':data.status==='ready'?'Deposit is ready.':
-        data.status==='declined'?'The request was declined.':
+        data.status==='declined'?'The request was closed.':
+        data.status==='closing'?'The studio is reviewing this hold.':
         data.status==='expired'?'The request expired.':'Still awaiting studio confirmation.';
       if(quiet)checkFeedback.textContent='';
       else checkFeedback.textContent=summary+' Last checked at '+checkedTime.format(new Date())+' CT.';
@@ -383,7 +386,7 @@
     renderDays();showAvailability();
   });
   function updateWhenOpen(){
-    if(!document.hidden&&(access||bookingId)&&['requested','ready'].includes(bookingState))checkBooking(true);
+    if(!document.hidden&&(access||bookingId)&&['requested','ready','closing'].includes(bookingState))checkBooking(true);
   }
   document.addEventListener('visibilitychange',updateWhenOpen);
   window.addEventListener('focus',updateWhenOpen);

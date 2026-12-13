@@ -14,7 +14,7 @@ try{
   for(const b of data.bookings){
    const row=make('div'),content=make('div');row.className='action-card';
    content.append(make('strong',fmt.formatRange(new Date(b.start),new Date(b.end))+' CT'));
-   const status={paid:'Confirmed · deposit paid',ready:'Deposit due',requested:'Awaiting studio confirmation',expired:'Expired',declined:'Closed'}[b.status]||'Pending';
+   const status={paid:'Confirmed · deposit paid',ready:'Deposit due',closing:'Studio reviewing hold',requested:'Awaiting studio confirmation',expired:'Expired',declined:'Closed'}[b.status]||'Pending';
    content.append(make('small',b.hours+' hours · '+money.format(b.deposit/100)+' deposit · '+status));
    const a=make('a',b.status==='paid'?'Check Booking Status':b.status==='ready'?'Pay Deposit':'View Request');
    a.className='btn secondary';a.href='/book?booking='+encodeURIComponent(b.id);

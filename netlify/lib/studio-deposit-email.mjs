@@ -46,7 +46,7 @@ export async function deliverStudioDepositEmail(id,{db=getDb,config=depositEmail
  // Claim once before external delivery. A timeout or a crash must not send twice.
  const [row]=await sql`UPDATE retail_studio_requests SET deposit_email_attempted_at=now()
   WHERE id=${id} AND status='ready' AND starts_at>now() AND (invoice_url IS NOT NULL OR account_user_id IS NOT NULL)
-    AND account_user_id IS NOT NULL AND deposit_paid_at IS NULL AND invoice_voided_at IS NULL
+    AND account_user_id IS NOT NULL AND deposit_paid_at IS NULL AND invoice_voided_at IS NULL AND deposit_release_started_at IS NULL
     AND deposit_email_queued_at>now()-interval '24 hours' AND deposit_email_attempted_at IS NULL
   RETURNING id,customer_email,starts_at,ends_at,session_hours,invoice_url,account_user_id`;
  if(!row)return 'unchanged';
@@ -67,7 +67,7 @@ export async function dispatchPendingStudioDepositEmails(){
  if(!depositEmailConfig())return 0;
  const sql=getDb();
  const rows=await sql`SELECT id FROM retail_studio_requests WHERE status='ready' AND starts_at>now()
-   AND account_user_id IS NOT NULL AND deposit_paid_at IS NULL AND invoice_voided_at IS NULL AND deposit_email_queued_at>now()-interval '24 hours'
+   AND account_user_id IS NOT NULL AND deposit_paid_at IS NULL AND invoice_voided_at IS NULL AND deposit_release_started_at IS NULL AND deposit_email_queued_at>now()-interval '24 hours'
    AND deposit_email_attempted_at IS NULL ORDER BY deposit_email_queued_at LIMIT 5`;
  const results=await Promise.allSettled(rows.map(row=>deliverStudioDepositEmail(row.id)));
  return results.filter(x=>x.status==='fulfilled'&&x.value==='sent').length;

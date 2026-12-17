@@ -18,3 +18,9 @@ a.upload{text-decoration:none}
 .lab-navigation a:hover,.lab-navigation a[aria-current=page]{color:var(--ink);border-color:var(--gold)}
 .skip-nav{position:absolute;left:1rem;top:.5rem;transform:translateY(-150%);z-index:2;padding:.5rem;background:var(--gold);color:var(--bg)}
 .skip-nav:focus{transform:none}
+
+#special-ticket{width:min(100% - 2rem,29rem);max-height:calc(100% - 2rem);overflow:auto;color:var(--ink);background:linear-gradient(145deg,#332719,var(--panel) 72%);border:1px solid var(--gold);border-radius:1rem;padding:clamp(1.1rem,5vw,2rem);box-shadow:0 1rem 4rem #0009}
+#special-ticket::backdrop{background:#101011b8}
+#special-ticket h2{font-size:clamp(1.6rem,6vw,2.15rem);line-height:1.12;margin:.25rem 0 .75rem}
+#special-ticket strong{color:var(--ink)}
+#special-ticket form{margin-top:1.2rem}

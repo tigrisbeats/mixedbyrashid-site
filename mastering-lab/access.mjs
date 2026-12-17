@@ -9,6 +9,18 @@ const retry=document.getElementById('retry-access');
 const exportNote=document.getElementById('export-note');
 const taxNote=document.getElementById('tax-note');
 const paidNotice=document.getElementById('paid-notice');
+const specialTicket=document.getElementById('special-ticket');
+const ticketKey='mbr:quick-master:special-ticket:v1';
+let ticketShown=false;
+const showSpecialTicket=eligible=>{
+ if(!specialTicket)return;
+ if(!eligible){if(specialTicket.open)specialTicket.close();return}
+ if(ticketShown||typeof specialTicket.showModal!=='function')return;
+ try{if(sessionStorage.getItem(ticketKey)==='seen')return}catch{}
+ specialTicket.showModal();
+ ticketShown=true;
+ try{sessionStorage.setItem(ticketKey,'seen')}catch{}
+};
 let state={kind:'loading'}, onChange=()=>{}, billingBusy=false, refreshing=false, checkoutOpened=false, publicBillingOpen=false;
 const report=(s,options={})=>{
  state=s;
@@ -32,6 +44,7 @@ const report=(s,options={})=>{
  buy.hidden=!(s.kind==='ready'&&!member&&a.credit_checkout_available&&!a.can_master);
  buy.disabled=join.disabled=manage.disabled=billingBusy;
  if(member||a.can_master&&checkoutOpened)stripeLink.hidden=true;
+ showSpecialTicket(s.kind==='ready'&&comp&&a.can_master===true);
  retry.hidden=s.kind!=='unavailable'&&!options.retry;
  onChange();
 };

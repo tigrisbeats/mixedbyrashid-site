@@ -1,4 +1,4 @@
-import {watchAccess,canExport,authorizeExport} from './access.mjs';
+import {watchAccess,canExport,authorizeExport} from './access.mjs?v=special-ticket-1';
 import {masteringSettings,measure,db,wav,audioInfo,finish} from './dsp.mjs';
 const $=id=>document.getElementById(id);
 const ids=['file','demo','file-name','render','strength','status','play','original','mastered','seek','time','match','download','save-wav','stats'];

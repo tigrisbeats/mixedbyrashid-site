@@ -190,7 +190,8 @@ test('complimentary Quick Master follows only the confirmed production email wit
  try{
   await db.exec(await readFile('db/007_quick_master.sql','utf8'));
   const confirmed={id:'comp',email:'Comp@Example.Test',confirmedAt:'2026-12-17T12:00:00Z'};
-  const live={...settings,mode:'live',complimentaryEmail:'comp@example.test'};
+  const additional=['one','two','three','four','five'].map(v=>v+'@example.test');
+  const live={...settings,...resolveMasteringRuntime({CONTEXT:'production',MASTERING_LAB_ENABLED:'true',MASTERING_LIVE_COMPLIMENTARY_EMAIL:'comp@example.test',MASTERING_LIVE_ADDITIONAL_COMPLIMENTARY_EMAILS:additional.join(',  ')+','})};
   const route=(user=confirmed,config=live)=>createMasteringAccessHandler({user:async()=>user,config:()=>config,origin:()=>{},db:()=>sql});
   const get=()=>new Request(origin+'/api/mastering-access');
   const post=()=>request('/api/mastering-access',{request_id:randomUUID(),email:'comp@example.test'});
@@ -203,6 +204,13 @@ test('complimentary Quick Master follows only the confirmed production email wit
   assert.equal(state.paid_remaining,0);
   for(const f of [route({...confirmed,confirmedAt:undefined}),route({...confirmed,email:'other@example.test'}),route(confirmed,settings),route(confirmed,{...live,complimentaryEmail:''})]){
    assert.equal((await (await f(get())).json()).complimentary,false);
+  }
+  for(const address of additional){
+   const extra=route({...confirmed,id:address,email:address.toUpperCase()});
+   for(let i=0;i<4;i++)assert.equal((await extra(post())).status,200);
+   const extraState=await (await extra(get())).json();
+   assert.equal(extraState.complimentary,true);
+   assert.equal(extraState.free_remaining,3);
   }
   const other=route({...confirmed,id:'other',email:'other@example.test'});
   for(let i=0;i<3;i++)assert.equal((await other(post())).status,200);

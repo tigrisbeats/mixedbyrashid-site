@@ -3,6 +3,7 @@ import {masteringDb} from '../lib/mastering-db.mjs';
 import {guardMasteringSales} from '../lib/mastering-catalog.mjs';
 import {masteringRuntimeConfig} from '../lib/mastering-config.mjs';
 import {accessState, consumeExport} from '../lib/mastering-access-db.mjs';
+import {hasComplimentaryMastering} from '../lib/mastering-comp-access.mjs';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const json=(status,body)=>Response.json(body,{status,headers:{'cache-control':'no-store'}});
 export function createMasteringAccessHandler({config=masteringRuntimeConfig, user=portalUser, origin=verifyPortalMutation, db=masteringDb,authorizeSales=async s=>s}={}) {
@@ -13,7 +14,7 @@ export function createMasteringAccessHandler({config=masteringRuntimeConfig, use
       if (request.method==='POST') origin(request);
       const identity=await user();
       if (!settings.enabled) return json(503,{error:'Quick Master exports are not available yet.'});
-      settings=await authorizeSales(settings);
+      settings={...await authorizeSales(settings),complimentary:hasComplimentaryMastering(settings,identity)};
       if (request.method==='GET') return json(200,await accessState(db(settings.mode),settings.mode,identity.id,settings));
       const body=await request.json().catch(()=>null);
       if (typeof body?.request_id!=='string'||!uuid.test(body.request_id)) return json(400,{error:'A valid request ID is required.'});

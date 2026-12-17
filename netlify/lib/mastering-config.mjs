@@ -23,6 +23,7 @@ export function resolveMasteringRuntime(values={}) {
   const paid = enabled && canVerifyStripe && taxResolved && billingEnabled && (!taxRequested || taxReady);
   return {
     mode, enabled, secretKey, signingSecret, memberPrice, creditPrice, portalConfiguration,
+    complimentaryEmail: mode === 'live' ? fromMode('COMPLIMENTARY_EMAIL') : '',
     tax_enabled:taxRequested && taxReady, memberTaxCode, creditTaxCode,
     webhook_enabled: Boolean(canVerifyStripe && (memberPrice.startsWith('price_') || creditPrice.startsWith('price_'))),
     // Existing customer lifecycle continues when new sales are disabled.
@@ -49,6 +50,7 @@ export function masteringRuntimeConfig() {
       values[k]=Netlify.env.get(k);
     }
   }
+  if (values.CONTEXT === 'production') values.MASTERING_LIVE_COMPLIMENTARY_EMAIL = Netlify.env.get('MASTERING_LIVE_COMPLIMENTARY_EMAIL');
   if (values.CONTEXT === 'deploy-preview' && !sandboxDatabaseMatches(Netlify.env.get('MASTERING_TEST_DATABASE_URL'), Netlify.env.get('MASTERING_TEST_DB_HOST'))) {
     return resolveMasteringRuntime({});
   }

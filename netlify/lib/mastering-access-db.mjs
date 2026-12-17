@@ -24,7 +24,8 @@ export async function accessState(q, mode, userId, config) {
   return {
     free_remaining, paid_remaining:r.paid_remaining,
     member_active:r.member_active,
-    can_master:r.member_active || free_remaining > 0 || r.paid_remaining > 0,
+    complimentary:Boolean(config.complimentary),
+    can_master:r.member_active || config.complimentary===true || free_remaining > 0 || r.paid_remaining > 0,
     can_manage:r.has_customer && config.portal_available,
     checkout_available:config.checkout_available,
     credit_checkout_available:config.credit_checkout_available,
@@ -38,7 +39,7 @@ export async function consumeExport(db, mode, userId, requestId, config) {
       WHERE mode=${mode} AND user_id=${userId} AND request_id=${requestId}`;
     const state = await accessState(q, mode, userId, config);
     if (prior) return {...state, allowed:true};
-    if (state.member_active) {
+    if (state.member_active || state.complimentary) {
       await q`INSERT INTO quick_master_exports (mode,user_id,request_id,grant_type) VALUES (${mode},${userId},${requestId},'member')`;
       return {...state, allowed:true};
     }

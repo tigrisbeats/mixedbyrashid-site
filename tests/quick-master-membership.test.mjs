@@ -184,3 +184,30 @@ test('settled one-time credit and membership lifecycle: Stripe price, account id
     assert.equal(noCustomer.status,404);
   }finally{await db.close();}
 });
+
+test('complimentary Quick Master follows only the confirmed production email without starting billing',async()=>{
+ const {db,sql}=fixture();
+ try{
+  await db.exec(await readFile('db/007_quick_master.sql','utf8'));
+  const confirmed={id:'comp',email:'Comp@Example.Test',confirmedAt:'2026-12-17T12:00:00Z'};
+  const live={...settings,mode:'live',complimentaryEmail:'comp@example.test'};
+  const route=(user=confirmed,config=live)=>createMasteringAccessHandler({user:async()=>user,config:()=>config,origin:()=>{},db:()=>sql});
+  const get=()=>new Request(origin+'/api/mastering-access');
+  const post=()=>request('/api/mastering-access',{request_id:randomUUID(),email:'comp@example.test'});
+  const access=route();
+  for(let i=0;i<5;i++)assert.equal((await access(post())).status,200);
+  const state=await (await access(get())).json();
+  assert.equal(state.complimentary,true);
+  assert.equal(state.member_active,false);
+  assert.equal(state.free_remaining,3);
+  assert.equal(state.paid_remaining,0);
+  for(const f of [route({...confirmed,confirmedAt:undefined}),route({...confirmed,email:'other@example.test'}),route(confirmed,settings),route(confirmed,{...live,complimentaryEmail:''})]){
+   assert.equal((await (await f(get())).json()).complimentary,false);
+  }
+  const other=route({...confirmed,id:'other',email:'other@example.test'});
+  for(let i=0;i<3;i++)assert.equal((await other(post())).status,200);
+  assert.equal((await other(post())).status,403);
+  const billing=createMasteringMembershipHandler({config:()=>live,user:()=>confirmed,verifyOrigin:()=>{},stripe:()=>{assert.fail('must not start Stripe checkout')}});
+  for(const action of ['checkout','buy_credit'])assert.equal((await billing(request('/api/mastering-membership',{action}))).status,409);
+ }finally{await db.close();}
+});

@@ -13,15 +13,15 @@ let state={kind:'loading'}, onChange=()=>{}, billingBusy=false, refreshing=false
 const report=(s,options={})=>{
  state=s;
  const a=s.data??{}, n=a.free_remaining, paid=a.paid_remaining??0;
- const member=Boolean(a.member_active);
+ const comp=a.complimentary===true, member=Boolean(a.member_active)||comp;
  status.textContent=s.message??({
   loading:'Checking export access…',
   anon:'Sign in or create a free account for your first 3 exports.',
   unavailable:'Export access is temporarily unavailable. You can still preview your mix.',
-  ready:member?'Membership active. Your Quick Master exports are included.':
+  ready:comp?'Unlimited Quick Master exports are included with your account.':member?'Membership active. Your Quick Master exports are included.':
    n>0?`${n} free export${n===1?'':'s'} remaining.`:paid>0?`${paid} paid export${paid===1?'':'s'} ready.`:'You’ve used all 3 free exports.'
  })[s.kind];
- exportNote.textContent=s.kind==='ready'?member?'Exports are included with your membership.':n>0?
+ exportNote.textContent=s.kind==='ready'?comp?'Export as often as you like. No purchase is needed.':member?'Exports are included with your membership.':n>0?
  `You have ${n} free export${n===1?'':'s'} left. Previewing doesn’t use one.`:paid>0?`You have ${paid} paid export${paid===1?'':'s'} available.`:(a.credit_checkout_available||a.checkout_available?'No exports left. See the paid options below.':'No exports left. Paid access is coming soon.'):
  s.kind==='anon'?'Sign in below for 3 free exports. Previewing doesn’t use one.':'Previewing doesn’t use an export.';
  if(paidNotice)paidNotice.hidden=Boolean(publicBillingOpen||a.checkout_available||a.credit_checkout_available);
